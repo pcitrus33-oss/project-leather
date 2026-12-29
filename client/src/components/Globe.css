@@ -191,3 +191,7 @@
 .hide-city-names .city-label {
   display: none;
 }
+/* Filter: city and capital symbols switched off (names can still show) */
+.hide-city-icons .city-marker:not(.is-place) .map-icon {
+  display: none;
+}

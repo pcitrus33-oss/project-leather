@@ -356,9 +356,11 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
 
   useEffect(() => {
     wrapperRef.current?.classList.toggle('hide-city-names', !filters.cityNames);
+    // Cities & capitals hides only their symbols: their names follow the City names switch.
+    wrapperRef.current?.classList.toggle('hide-city-icons', !filters.cities);
     const clouds = cloudsRef.current;
     if (clouds) clouds.group.visible = filters.clouds && clouds.material.opacity > 0.01;
-  }, [filters.cityNames, filters.clouds, landReady]);
+  }, [filters.cityNames, filters.cities, filters.clouds, landReady]);
 
   const handleReady = useCallback(() => {
     const globe = globeRef.current;
@@ -549,8 +551,8 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
   }, [unlocked, shownCountry, shownProvince]);
   // Filtered separately, so a switch doesn't re-pick the random half of the bubbles.
   const markers = useMemo(
-    () => allMarkers.filter((m) => (m.kind === 'bubble' ? filters.bubbles : m.kind === 'city' ? filters.cities : filters.places)),
-    [allMarkers, filters.bubbles, filters.cities, filters.places],
+    () => allMarkers.filter((m) => (m.kind === 'bubble' ? filters.bubbles : m.kind === 'city' || filters.places)),
+    [allMarkers, filters.bubbles, filters.places],
   );
 
   // A stem under each shown bubble, rebuilt when the bubbles change.
@@ -574,7 +576,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       el.dataset.lat = String(m.lat);
       el.dataset.lng = String(m.lng);
       if (m.kind === 'city' || m.kind === 'place') {
-        const rankClass = m.kind === 'city' && m.rank !== 'city' ? (m.rank === 'capital' ? 'is-capital' : 'is-province-capital') : '';
+        const rankClass = m.kind === 'place' ? 'is-place' : m.rank === 'capital' ? 'is-capital' : m.rank === 'provinceCapital' ? 'is-province-capital' : '';
         el.className = `city-marker ${rankClass}`;
         el.innerHTML = m.kind === 'city' ? cityIconHtml(m.name, m.rank, getCountry(m.iso)?.alpha2) : placeIconHtml(m.name, m.place);
         const label = document.createElement('span');
