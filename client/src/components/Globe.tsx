@@ -10,6 +10,7 @@ import { cityIconHtml, placeIconHtml, type CityRank } from './mapIcons';
 import { buildLandMesh, type LandMesh } from '../lib/landMesh';
 import { featureTest, R, toVector } from '../lib/sphere';
 import type { GlobeView, PlaceKind, UnlockedCountry } from '../lib/api';
+import { DEFAULT_FILTERS, type GlobeFilters } from '../lib/globeFilters';
 import './Globe.css';
 
 /** What the pointer is over: a country, or (zoomed in on USA/Canada/China) one of its provinces. */
@@ -24,6 +25,8 @@ interface Props {
   revealAll?: boolean;
   /** "day" (always lit) or "daynight" (real-time night side, with glowing markers at night). */
   view?: GlobeView;
+  /** What to show (the globe page's Filter switches). */
+  filters?: GlobeFilters;
   /** An unlocked country/province (or a photo bubble) was clicked; the camera has already flown there. */
   onOpen: (iso: string, province: string | null) => void;
   /** A locked country/province was clicked at screen position x/y. */
@@ -191,7 +194,7 @@ type ProvinceRegion = Province & { key: string };
 /** How often the day/night line moves to the current time. */
 const SUN_UPDATE_MS = 60_000;
 
-export default function Globe({ unlocked, revealAll = false, view = 'day', onOpen, onLockedClick }: Props) {
+export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, onOpen, onLockedClick }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   /** "c:ISO" or "p:PROVINCE" under the pointer. */
@@ -206,6 +209,8 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', onOpe
   const cloudsRef = useRef<ReturnType<typeof makeClouds> | null>(null);
   const applyLiftsRef = useRef<() => void>(() => {});
   const sunRef = useRef(sunDirection());
+  const cloudsOnRef = useRef(filters.clouds);
+  cloudsOnRef.current = filters.clouds;
   const viewRef = useRef(view);
   viewRef.current = view;
   /** Markers in the night (day/night view only) glow; refreshed as the sun moves. */
@@ -270,6 +275,15 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', onOpe
   }, [shownCountry, shownProvince]);
   applyLiftsRef.current = applyLifts;
   useEffect(applyLifts, [applyLifts, landReady]);
+
+  // Filter: hide border lines between two locked places. Unlocked land keeps its own outline,
+  // which also draws the edges it shares with locked neighbours.
+  useEffect(() => {
+    const land = landRef.current;
+    if (!land) return;
+    for (const c of COUNTRIES) land.countries.setBorderShown(c.iso, filters.lockedBorders || shownCountry(c.iso));
+    for (const p of PROVINCES) land.provinces.setBorderShown(p.id, filters.lockedBorders || shownProvince(p.id));
+  }, [landReady, filters.lockedBorders, shownCountry, shownProvince]);
 
   /** Country (and, when zoomed in on a province country, province) at a point. */
   const targetAt = useCallback((lat: number, lng: number): GlobeTarget | null => {
@@ -336,9 +350,15 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', onOpe
     const clouds = cloudsRef.current;
     if (clouds) {
       clouds.material.opacity = cloudOpacity(pov.altitude);
-      clouds.group.visible = clouds.material.opacity > 0.01;
+      clouds.group.visible = cloudsOnRef.current && clouds.material.opacity > 0.01;
     }
   }, []);
+
+  useEffect(() => {
+    wrapperRef.current?.classList.toggle('hide-city-names', !filters.cityNames);
+    const clouds = cloudsRef.current;
+    if (clouds) clouds.group.visible = filters.clouds && clouds.material.opacity > 0.01;
+  }, [filters.cityNames, filters.clouds, landReady]);
 
   const handleReady = useCallback(() => {
     const globe = globeRef.current;
@@ -470,7 +490,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', onOpe
   );
 
   // Cities, place symbols and photo bubbles share globe.gl's single HTML-element layer.
-  const markers = useMemo<Marker[]>(() => {
+  const allMarkers = useMemo<Marker[]>(() => {
     // Cities appear once their country (or, for USA/Canada/China, their province) is unlocked.
     const visibleCities = ALL_CITIES.filter((m) => (m.province ? shownProvince(m.province) : shownCountry(m.iso)));
     const out: Marker[] = [...visibleCities];
@@ -527,6 +547,11 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', onOpe
     }
     return [...out, ...pickBubbles(bubbles)];
   }, [unlocked, shownCountry, shownProvince]);
+  // Filtered separately, so a switch doesn't re-pick the random half of the bubbles.
+  const markers = useMemo(
+    () => allMarkers.filter((m) => (m.kind === 'bubble' ? filters.bubbles : m.kind === 'city' ? filters.cities : filters.places)),
+    [allMarkers, filters.bubbles, filters.cities, filters.places],
+  );
 
   // A stem under each shown bubble, rebuilt when the bubbles change.
   useEffect(() => {

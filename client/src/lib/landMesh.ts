@@ -7,18 +7,22 @@ import { featureTest, polygonSurface, R, toVector } from './sphere';
  * Lets a material raise or sink vertices by a per-vertex `lift` attribute (extra altitude, as a fraction
  * of the globe radius), on the GPU. Only vertices above the globe surface move, so a region's top and
  * the upper edge of its sides rise while the sides' bottom stays on the ground.
+ * `hideable` adds a per-vertex `shown` (0 or 1): hidden lines collapse to a point at the globe's centre.
  */
-function withLift<M extends THREE.Material>(material: M): M {
+function withLift<M extends THREE.Material>(material: M, hideable = false): M {
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float lift;')
+      .replace('#include <common>', `#include <common>\nattribute float lift;${hideable ? '\nattribute float shown;' : ''}`)
       .replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float liftR = length(transformed);
-        if (liftR > ${R.toFixed(1)} * 1.0001) transformed *= (liftR + lift * ${R.toFixed(1)}) / liftR;`,
+        if (liftR > ${R.toFixed(1)} * 1.0001) transformed *= (liftR + lift * ${R.toFixed(1)}) / liftR;
+        ${hideable ? 'transformed *= shown;' : ''}`,
       );
   };
+  // three.js caches shaders by the onBeforeCompile source, which is the same text either way.
+  material.customProgramCacheKey = () => `lift-${hideable}`;
   return material;
 }
 
@@ -39,6 +43,8 @@ export interface LandMesh<T extends Region> {
   setColor: (key: string, top: THREE.ColorRepresentation, side: THREE.ColorRepresentation) => void;
   /** Raise (or sink, if negative) one region and its borders by this much altitude. */
   setLift: (key: string, lift: number) => void;
+  /** Show or hide one region's border lines. */
+  setBorderShown: (key: string, shown: boolean) => void;
   /** The region at a point, or null. */
   regionAt: (lat: number, lng: number) => T | null;
 }
@@ -99,7 +105,9 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
   lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(borders, 3));
   const lineLifts = new THREE.Float32BufferAttribute(new Float32Array(borders.length / 3), 1);
   lineGeo.setAttribute('lift', lineLifts);
-  const lines = new THREE.LineSegments(lineGeo, withLift(new THREE.LineBasicMaterial({ color: borderColor })));
+  const lineShown = new THREE.Float32BufferAttribute(new Float32Array(borders.length / 3).fill(1), 1);
+  lineGeo.setAttribute('shown', lineShown);
+  const lines = new THREE.LineSegments(lineGeo, withLift(new THREE.LineBasicMaterial({ color: borderColor }), true));
 
   const object = new THREE.Group();
   object.add(land, lines);
@@ -132,6 +140,12 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
       for (let i = range.border[0]; i < range.border[0] + range.border[1]; i++) lineLifts.setX(i, lift);
       lifts.needsUpdate = true;
       lineLifts.needsUpdate = true;
+    },
+    setBorderShown(key, shown) {
+      const range = ranges.get(key);
+      if (!range) return;
+      for (let i = range.border[0]; i < range.border[0] + range.border[1]; i++) lineShown.setX(i, shown ? 1 : 0);
+      lineShown.needsUpdate = true;
     },
     regionAt(lat, lng) {
       for (const t of tests) {

@@ -52,3 +52,17 @@
   right: calc(100% + 20px);
   transform-origin: top right;
 }
+/* Reminder dot on the tab (e.g. some globe items are filtered out) */
+.side-dock-tab {
+  position: relative;
+}
+.side-dock-dot {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  width: 7px;
+  height: 7px;
+  translate: -50% 0;
+  border-radius: 50%;
+  background: var(--accent);
+}

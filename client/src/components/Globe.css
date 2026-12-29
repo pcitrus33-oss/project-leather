@@ -187,3 +187,7 @@
     0 0 10px 3px rgba(255, 220, 120, 0.9),
     0 0 26px 8px rgba(255, 200, 90, 0.45);
 }
+/* Filter: city names switched off */
+.hide-city-names .city-label {
+  display: none;
+}

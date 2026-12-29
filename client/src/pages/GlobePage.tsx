@@ -10,6 +10,7 @@ import PlaneIcon from '../components/PlaneIcon';
 import SideDock from '../components/SideDock';
 import CountriesSheet from '../components/CountriesSheet';
 import { DEV, useRevealAll } from '../lib/devMode';
+import { DEFAULT_FILTERS, setGlobeFilters, useGlobeFilters, type GlobeFilters } from '../lib/globeFilters';
 import './GlobePage.css';
 
 export default function GlobePage() {
@@ -21,6 +22,9 @@ export default function GlobePage() {
   const [lockedPopup, setLockedPopup] = useState<{ target: GlobeTarget; x: number; y: number } | null>(null);
   const revealAll = useRevealAll();
   const [view, setView] = useState<GlobeView>('day');
+  const filters = useGlobeFilters();
+  const [filterOpen, setFilterOpen] = useState(false);
+  const somethingHidden = Object.values(filters).some((on) => !on);
   // In the URL (replacing, not pushing), so Back from a country opened from the list returns to the list.
   const [params, setParams] = useSearchParams();
   const listOpen = params.has('countries');
@@ -54,6 +58,13 @@ export default function GlobePage() {
   const unlockedProvinces = useMemo(() => new Set(unlocked.flatMap((u) => u.provinces.map((p) => p.id))), [unlocked]);
   const photoTotal = unlocked.reduce((n, u) => n + u.count, 0);
 
+  // Saved to settings like the Settings page's globe view; put back if saving fails.
+  const chooseView = (next: GlobeView) => {
+    const previous = view;
+    setView(next);
+    api.saveSettings({ globeView: next }).catch(() => setView(previous));
+  };
+
   const handleUploaded = (_iso: string, result: UploadResult) => {
     setModal({ open: false });
     refresh();
@@ -67,6 +78,7 @@ export default function GlobePage() {
         unlocked={unlocked}
         revealAll={revealAll}
         view={view}
+        filters={filters}
         onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
         onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
       />
@@ -86,7 +98,7 @@ export default function GlobePage() {
       </header>
 
       {/* Kept out while there's nothing on the globe yet, so "Unlock a country" is easy to find. */}
-      <SideDock pinned={loaded && unlocked.length === 0} label="Globe menu">
+      <SideDock pinned={loaded && unlocked.length === 0} label="Globe menu" dot={somethingHidden}>
         <div className="globe-dock-stat">
           <b>{unlocked.length}</b>
           <span>{unlocked.length === 1 ? 'Country' : 'Countries'} visited</span>
@@ -98,6 +110,20 @@ export default function GlobePage() {
         <button className="btn btn-pink" onClick={() => setModal({ open: true })}>
           Unlock a country
         </button>
+        <button className="btn" onClick={() => setFilterOpen((o) => !o)} aria-expanded={filterOpen}>
+          Filter {filterOpen ? '▴' : '▾'}
+        </button>
+        {filterOpen && (
+          <div className="globe-filter">
+            {FILTER_SWITCHES.map(([key, name]) => (
+              <Switch key={key} name={name} on={filters[key]} onChange={(on) => setGlobeFilters({ ...filters, [key]: on })} />
+            ))}
+            <Switch name="Night side" on={view === 'daynight'} onChange={(on) => chooseView(on ? 'daynight' : 'day')} />
+            <button className="btn btn-quiet" disabled={!somethingHidden} onClick={() => setGlobeFilters(DEFAULT_FILTERS)}>
+              Show all
+            </button>
+          </div>
+        )}
         <Link to="/settings" className="btn">
           Settings
         </Link>
@@ -168,5 +194,23 @@ export default function GlobePage() {
         onUploaded={handleUploaded}
       />
     </div>
+  );
+}
+
+const FILTER_SWITCHES: [keyof GlobeFilters, string][] = [
+  ['bubbles', 'Photo bubbles'],
+  ['cities', 'Cities & capitals'],
+  ['places', 'Place symbols'],
+  ['lockedBorders', 'Locked borders'],
+  ['cityNames', 'City names'],
+  ['clouds', 'Clouds'],
+];
+
+function Switch({ name, on, onChange }: { name: string; on: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="globe-switch">
+      <span>{name}</span>
+      <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} />
+    </label>
   );
 }
