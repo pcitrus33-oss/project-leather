@@ -80,6 +80,7 @@ export type GlobeView = 'day' | 'daynight';
 export interface Settings {
   defaultTheme: ThemeId;
   globeView: GlobeView;
+  siteTitle: string;
 }
 
 export interface UploadResult {

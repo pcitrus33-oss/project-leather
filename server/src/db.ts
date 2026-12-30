@@ -111,6 +111,9 @@ export function globeView(): GlobeView {
   return isGlobeView(v) ? v : 'day';
 }
 
+/** The site's name, shown on the front page and the globe page. */
+export const siteTitle = () => getSetting('site_title') ?? 'Project Leather';
+
 /** Theme newly unlocked countries start with. */
 export function defaultTheme(): ThemeId {
   const v = getSetting('default_theme');

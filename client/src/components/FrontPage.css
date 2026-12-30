@@ -23,6 +23,35 @@
   /* Balances the space after the last letter, so the title sits truly centred. */
   margin-right: -0.16em;
   line-height: 1.1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+/* Click the title to rename the site */
+.front-title button {
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-wrap: inherit;
+  cursor: text;
+}
+.front-title button:hover {
+  text-decoration: underline 1px var(--line);
+  text-underline-offset: 0.18em;
+}
+.front-title-input {
+  width: 100%;
+  max-width: 1200px;
+  padding: 0;
+  border: none;
+  border-bottom: 1px solid var(--ink);
+  margin-bottom: -1px; /* the line doesn't push the page down */
+  background: none;
+  text-align: center;
+  outline: none;
 }
 .front-dashboard {
   display: flex;

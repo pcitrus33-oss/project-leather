@@ -8,6 +8,7 @@ import Flag from './Flag';
 import PhotoDetail from './PhotoDetail';
 import { EditablePhotoGrid, PhotoGrid } from './PhotoGrid';
 import SideDock from './SideDock';
+import SiteTitle from './SiteTitle';
 import './FrontPage.css';
 
 interface Props {
@@ -81,14 +82,7 @@ export default function FrontPage({ sectionRef, unlocked, photos, loaded, active
     <>
       <section ref={sectionRef} className="front">
         <div className={`front-hero ${photos.length ? '' : 'is-alone'}`}>
-          <motion.h1
-            className="title front-title"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.9, ease: 'easeOut' }}
-          >
-            Project Leather
-          </motion.h1>
+          <SiteTitle />
 
           {loaded && (
             <motion.div className="front-dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.2 }}>

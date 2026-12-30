@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import path from 'node:path';
 import { Router, type Request, type Response, type NextFunction } from 'express';
 import multer from 'multer';
-import { db, transaction, defaultTheme, globeView, isGlobeView, isThemeId, setSetting, GLOBE_VIEWS, THEME_IDS, type PhotoRow } from './db.js';
+import { db, transaction, defaultTheme, globeView, isGlobeView, isThemeId, setSetting, siteTitle, GLOBE_VIEWS, THEME_IDS, type PhotoRow } from './db.js';
 import { processUpload, deleteImageFiles } from './images.js';
 import { PROVINCE_COUNTRIES, provinceBelongsTo } from './provinces.js';
 import { isPlaceKind, placeKind, type PlaceKind } from './places.js';
@@ -384,7 +384,7 @@ api.put('/gallery/order', (req, res) => {
   res.json({ photos: galleryPhotos() });
 });
 
-const settings = () => ({ defaultTheme: defaultTheme(), globeView: globeView() });
+const settings = () => ({ defaultTheme: defaultTheme(), globeView: globeView(), siteTitle: siteTitle() });
 
 api.get('/settings', (_req, res) => {
   res.json(settings());
@@ -392,9 +392,11 @@ api.get('/settings', (_req, res) => {
 
 /** Updates any of the settings sent; the rest stay as they are. */
 api.put('/settings', (req, res) => {
-  const { defaultTheme: theme, globeView: view } = req.body ?? {};
+  const { defaultTheme: theme, globeView: view, siteTitle: title } = req.body ?? {};
   if (theme !== undefined && !isThemeId(theme)) throw new BadRequest(`defaultTheme must be one of: ${THEME_IDS.join(', ')}`);
   if (view !== undefined && !isGlobeView(view)) throw new BadRequest(`globeView must be one of: ${GLOBE_VIEWS.join(', ')}`);
+  if (title !== undefined && (typeof title !== 'string' || !title.trim() || title.trim().length > 60)) throw new BadRequest('siteTitle must be 1 to 60 characters');
+  if (title !== undefined) setSetting('site_title', title.trim());
   if (theme !== undefined) setSetting('default_theme', theme);
   if (view !== undefined) setSetting('globe_view', view);
   res.json(settings());

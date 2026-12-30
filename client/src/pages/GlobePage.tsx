@@ -8,6 +8,7 @@ import SideDock from '../components/SideDock';
 import CountriesSheet from '../components/CountriesSheet';
 import { DEV, useRevealAll } from '../lib/devMode';
 import { DEFAULT_FILTERS, setGlobeFilters, useGlobeFilters, type GlobeFilters } from '../lib/globeFilters';
+import { useSiteTitle } from '../lib/siteTitle';
 import './GlobePage.css';
 
 interface Props {
@@ -27,6 +28,7 @@ interface Props {
 /** Space and the globe, on a fixed layer behind the front page (see HomePage). */
 export default function GlobePage({ unlocked, loaded, loadError, progress, active, mounted, onAdd, onFront }: Props) {
   const navigate = useNavigate();
+  const siteTitle = useSiteTitle();
   const [lockedPopup, setLockedPopup] = useState<{ target: GlobeTarget; x: number; y: number } | null>(null);
   const revealAll = useRevealAll();
   const [view, setView] = useState<GlobeView>('day');
@@ -83,7 +85,7 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
         transition={{ type: 'spring', stiffness: 300, damping: 26 }}
       >
         <button className="title globe-logo" onClick={onFront} title="Back up to the front page">
-          Project Leather
+          {siteTitle}
         </button>
       </motion.header>
 
