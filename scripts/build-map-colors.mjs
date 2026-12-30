@@ -7,10 +7,10 @@ import { createRequire } from 'node:module';
 
 const sharp = createRequire(path.resolve('server/package.json'))('sharp');
 const OUT = path.resolve('client/src/assets/map-colors.webp');
-/** Source pixels per square: 4 makes 4050 x 2025 squares of ~10 km (at the equator). */
-const BLOCK = 4;
+/** Source pixels per square: 2 makes 8100 x 4050 squares of ~5 km (at the equator). 1 is too heavy: a 2-4 s freeze. */
+const BLOCK = 2;
 /** Softness of the edges between squares, in squares. */
-const BLUR = 1.5;
+const BLUR = 0.6;
 /** The source is pale: how much further from white, and how much more saturated, to make it. */
 const DEPTH = 1.7;
 const SATURATION = 1.35;
