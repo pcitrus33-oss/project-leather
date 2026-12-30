@@ -8,6 +8,8 @@ export interface GlobeFilters {
   lockedBorders: boolean;
   cityNames: boolean;
   clouds: boolean;
+  /** Unlocked land in soft map colours; off, it's white. A look, not something hidden. */
+  mapColor: boolean;
 }
 
 export const DEFAULT_FILTERS: GlobeFilters = {
@@ -17,6 +19,7 @@ export const DEFAULT_FILTERS: GlobeFilters = {
   lockedBorders: true,
   cityNames: true,
   clouds: true,
+  mapColor: true,
 };
 
 const KEY = 'globe-filters';

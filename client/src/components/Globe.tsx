@@ -8,6 +8,7 @@ import { installCameraTilt } from '../lib/cameraTilt';
 import { buildNightShade, isNightAt, sunDirection } from '../lib/dayNight';
 import { cityIconHtml, placeIconHtml, type CityRank } from './mapIcons';
 import { buildLandMesh, type LandMesh } from '../lib/landMesh';
+import { showMapColor } from '../lib/mapColor';
 import { featureTest, R, toVector } from '../lib/sphere';
 import type { GlobeView, PlaceKind, UnlockedCountry } from '../lib/api';
 import { DEFAULT_FILTERS, type GlobeFilters } from '../lib/globeFilters';
@@ -258,11 +259,14 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     if (!land) return;
     const paint = (mesh: LandMesh<CountryRegion | ProvinceRegion>, key: string, open: boolean, hover: boolean) => {
       const top = hover ? (open ? COLORS.hoverUnlocked : COLORS.hoverLocked) : open ? COLORS.unlocked : COLORS.locked;
-      mesh.setColor(key, top, open ? COLORS.unlockedSide : COLORS.lockedSide);
+      // With Map Color on, a hovered country goes paler (the cream alone hardly shows on yellow land).
+      mesh.setColor(key, top, open ? COLORS.unlockedSide : COLORS.lockedSide, open ? (hover ? 0.5 : 1) : 0);
     };
     for (const c of COUNTRIES) paint(land.countries, c.iso, shownCountry(c.iso), hovered === `c:${c.iso}`);
     for (const p of PROVINCES) paint(land.provinces, p.id, shownProvince(p.id), hovered === `p:${p.id}`);
   }, [landReady, shownCountry, shownProvince, hovered]);
+
+  useEffect(() => showMapColor(filters.mapColor), [filters.mapColor]);
 
   // Raise unlocked land; sink province countries' own shape while provinces show.
   const applyLifts = useCallback(() => {

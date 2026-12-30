@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Feature, MultiPolygon, Polygon } from 'geojson';
+import { withMapColor } from './mapColor';
 import { featureTest, polygonSurface, R, toVector } from './sphere';
 
 /**
@@ -39,8 +40,8 @@ export interface Region {
  */
 export interface LandMesh<T extends Region> {
   object: THREE.Group;
-  /** Recolour one region's top and sides. */
-  setColor: (key: string, top: THREE.ColorRepresentation, side: THREE.ColorRepresentation) => void;
+  /** Recolour one region's top and sides. `mapped` (0 to 1) is how strongly the map colours tint it while those are on. */
+  setColor: (key: string, top: THREE.ColorRepresentation, side: THREE.ColorRepresentation, mapped: number) => void;
   /** Raise (or sink, if negative) one region and its borders by this much altitude. */
   setLift: (key: string, lift: number) => void;
   /** Show or hide one region's border lines. */
@@ -99,7 +100,9 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
   const colors = merged.attributes.color as THREE.BufferAttribute;
   const lifts = new THREE.Float32BufferAttribute(new Float32Array(vertexCount), 1);
   merged.setAttribute('lift', lifts);
-  const land = new THREE.Mesh(merged, withLift(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })));
+  const mappeds = new THREE.Float32BufferAttribute(new Float32Array(vertexCount), 1);
+  merged.setAttribute('mapped', mappeds);
+  const land = new THREE.Mesh(merged, withMapColor(withLift(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
 
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(borders, 3));
@@ -126,12 +129,14 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
 
   return {
     object,
-    setColor(key, top, side) {
+    setColor(key, top, side, mapped) {
       const range = ranges.get(key);
       if (!range) return;
       paint(range.top, top);
       paint(range.side, side);
+      for (const [start, count] of [...range.top, ...range.side]) for (let i = start; i < start + count; i++) mappeds.setX(i, mapped);
       colors.needsUpdate = true;
+      mappeds.needsUpdate = true;
     },
     setLift(key, lift) {
       const range = ranges.get(key);

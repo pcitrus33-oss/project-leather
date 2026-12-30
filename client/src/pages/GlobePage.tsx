@@ -24,7 +24,8 @@ export default function GlobePage() {
   const [view, setView] = useState<GlobeView>('day');
   const filters = useGlobeFilters();
   const [filterOpen, setFilterOpen] = useState(false);
-  const somethingHidden = Object.values(filters).some((on) => !on);
+  // Map Color is a look (like Night side), so switching it off doesn't count as hiding something.
+  const somethingHidden = FILTER_SWITCHES.some(([key]) => !filters[key]);
   // In the URL (replacing, not pushing), so Back from a country opened from the list returns to the list.
   const [params, setParams] = useSearchParams();
   const listOpen = params.has('countries');
@@ -118,8 +119,9 @@ export default function GlobePage() {
             {FILTER_SWITCHES.map(([key, name]) => (
               <Switch key={key} name={name} on={filters[key]} onChange={(on) => setGlobeFilters({ ...filters, [key]: on })} />
             ))}
+            <Switch name="Map Color" on={filters.mapColor} onChange={(on) => setGlobeFilters({ ...filters, mapColor: on })} />
             <Switch name="Night side" on={view === 'daynight'} onChange={(on) => chooseView(on ? 'daynight' : 'day')} />
-            <button className="btn btn-quiet" disabled={!somethingHidden} onClick={() => setGlobeFilters(DEFAULT_FILTERS)}>
+            <button className="btn btn-quiet" disabled={!somethingHidden} onClick={() => setGlobeFilters({ ...DEFAULT_FILTERS, mapColor: filters.mapColor })}>
               Show all
             </button>
           </div>

@@ -54,6 +54,9 @@ export function featureTest(feature: Country['feature']): PointTest {
 
 // ---------- Polygon surfaces ----------
 
+/** Position on a flat world map (0..1, from its top left); past the date line it runs on beyond 1. */
+const mapUv = (lng: number, lat: number) => [(lng + 180) / 360, (90 - lat) / 180];
+
 /**
  * A polygon drawn on the globe at a fixed altitude: a flat top (earcut triangulation, with big
  * triangles split until no edge is longer than maxEdgeDeg so they follow the curve instead of
@@ -121,21 +124,26 @@ export function polygonSurface(coords: number[][][], alt: number, maxEdgeDeg: nu
   const top = new THREE.BufferGeometry();
   top.setAttribute('position', new THREE.BufferAttribute(positions, 3));
   top.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  top.setAttribute('uv', new THREE.Float32BufferAttribute(points.flatMap(([lng, lat]) => mapUv(lng, lat)), 2));
   top.setIndex(index);
 
   let sides: THREE.BufferGeometry | null = null;
   if (withSides) {
     const pos: number[] = [];
+    const uv: number[] = [];
     const lo = new THREE.Vector3(), hi = new THREE.Vector3(), lo2 = new THREE.Vector3(), hi2 = new THREE.Vector3();
     for (const ring of rings) {
       for (let i = 0; i < ring.length; i++) {
         const [x1, y1] = ring[i], [x2, y2] = ring[(i + 1) % ring.length];
         toVector(y1, x1, 0, lo); toVector(y1, x1, alt, hi); toVector(y2, x2, 0, lo2); toVector(y2, x2, alt, hi2);
         pos.push(...lo.toArray(), ...lo2.toArray(), ...hi.toArray(), ...hi.toArray(), ...lo2.toArray(), ...hi2.toArray());
+        const a = mapUv(x1, y1), b = mapUv(x2, y2);
+        uv.push(...a, ...b, ...a, ...a, ...b, ...b);
       }
     }
     sides = new THREE.BufferGeometry();
     sides.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    sides.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     sides.computeVertexNormals();
     // Indexed like the tops, so the two merge into one geometry.
     sides.setIndex([...Array(pos.length / 3).keys()]);
