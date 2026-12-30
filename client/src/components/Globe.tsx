@@ -500,7 +500,6 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     const drift = () => {
       stars.update();
       clouds.rotation.y += 0.0006;
-      cloudLayer.face(camera);
       sunOffset.set(-1, 1.2, 0).applyQuaternion(camera.quaternion).multiplyScalar(180);
       sun.position.copy(camera.position).setLength(320).add(sunOffset);
       frame = requestAnimationFrame(drift);

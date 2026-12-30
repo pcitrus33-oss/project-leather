@@ -1,20 +1,31 @@
-// Cartoon clouds floating over the globe: puffs melted into one shape, with a flat base. They always
-// face the viewer, because end-on (as around the globe's edge) any cloud is just a blob.
+// Cartoon clouds floating over the globe: puffs melted into one shape, solid from every side, with
+// a flat base towards the ground. They circle the globe, showing their tops in front and their profile at its edge.
 import * as THREE from 'three';
 import { toVector } from './sphere';
 
-/** Puffs as [x, y, towards the viewer, radius]; the base is cut flat at y = 0. */
+/** Puffs as [east, up, south, radius]; the base is cut flat at up = 0. */
 type Puff = [number, number, number, number];
 const SHAPES: Puff[][] = [
   // Tall middle
-  [[-7.2, 1.4, 0, 2.9], [-3.4, 3.8, 0.3, 3.9], [2, 5.2, 0, 4.9], [6.6, 2.4, 0.4, 3.5], [10, 0.9, 0, 2.2], [0, 1.6, 1.8, 3.6]],
+  [
+    [0.5, 4.6, -0.3, 4.4], [-4.6, 2.8, -1.4, 3.5], [5.2, 2.4, 0.8, 3.4], [-8.4, 1, 0.6, 2.4], [9, 0.9, -0.6, 2.3],
+    [-2.4, 1.8, 3.8, 3], [2.6, 1.6, 4.2, 2.7], [1.8, 2, -4.2, 3.1], [-3, 1.2, -4.6, 2.4], [6, 1, -3.4, 2.3],
+  ],
   // Long and low, two humps
-  [[-10, 0.9, 0, 2.3], [-6, 2.9, 0.2, 3.7], [-0.8, 2.1, 1, 3.4], [4, 3.7, 0, 4.2], [8.6, 1.5, 0.3, 2.9], [12, 0.5, 0, 1.8]],
+  [
+    [-5.4, 3, 0.4, 3.8], [4.2, 3.6, -0.6, 4.1], [-0.6, 2, 0.8, 3.4], [-10, 1, -0.4, 2.5], [9.2, 1.5, 0.8, 2.9], [12.4, 0.6, 0, 1.9],
+    [-6.6, 1.2, 3.6, 2.5], [2, 1.4, 3.8, 2.8], [6.4, 1, 3.6, 2.2], [-3.4, 1.4, -3.4, 2.7], [1.6, 1.2, -4, 2.5], [6.4, 1.2, -3.8, 2.4],
+  ],
   // Small and round
-  [[-4.6, 1.2, 0, 2.6], [-0.6, 3.3, 0.2, 3.8], [3.9, 1.6, 0.3, 2.9]],
+  [
+    [0, 3.2, -0.2, 3.7], [-4.2, 1.4, 0.4, 2.7], [4, 1.7, -0.4, 2.8], [-1.6, 1.2, 3.4, 2.5], [2.4, 1, 3, 2.2], [0.8, 1.4, -3.4, 2.5], [-2.8, 1, -2.8, 2.1],
+  ],
 ];
 /** How softly puffs melt together: higher fills the creases between them. */
 const BLEND = 0.9;
+
+/** How far out to look for neighbouring puffs when shading creases. */
+const CREASE = 1.6;
 
 /** Where each cloud floats: [lat, lng, shape, size, mirrored]. */
 const SPOTS: [number, number, number, number, boolean][] = [
@@ -40,9 +51,9 @@ function distance(puffs: Puff[], x: number, y: number, z: number) {
   return -smoothMin(-d, y); // cut flat below y = 0, with a rounded edge
 }
 
-const LIGHT = new THREE.Vector3(0, 0.85, 0.5).normalize(); // from above, so mirrored clouds match
+const LIGHT = new THREE.Vector3(0, 0.6, -0.8).normalize(); // from the north, which is always up on screen
 const LIT = new THREE.Color('#ffffff');
-const SHADE = new THREE.Color('#a9c8ea');
+const SHADE = new THREE.Color('#8fb4de');
 
 /** Shrink-wraps a sphere onto the puffs, with the shading painted in. */
 function cloudGeometry(puffs: Puff[]) {
@@ -69,7 +80,11 @@ function cloudGeometry(puffs: Puff[]) {
     normal
       .set(distance(puffs, p.x + e, p.y, p.z) - at, distance(puffs, p.x, p.y + e, p.z) - at, distance(puffs, p.x, p.y, p.z + e) - at)
       .normalize();
-    color.lerpColors(SHADE, LIT, THREE.MathUtils.smoothstep(normal.dot(LIGHT), -0.45, 0.5)).toArray(colors, i * 3);
+    // Creases have cloud close in front of them, so they go darker: that's what makes the puffs stand out.
+    p.addScaledVector(normal, CREASE);
+    const open = THREE.MathUtils.clamp(distance(puffs, p.x, p.y, p.z) / CREASE, 0, 1);
+    const light = THREE.MathUtils.smoothstep(normal.dot(LIGHT), -0.7, 0.6) * THREE.MathUtils.smoothstep(open, 0.1, 0.95);
+    color.lerpColors(SHADE, LIT, light).toArray(colors, i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
   return geometry;
@@ -79,17 +94,17 @@ export function makeClouds() {
   const group = new THREE.Group();
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, side: THREE.DoubleSide });
   const shapes = SHAPES.map(cloudGeometry);
+  const [up, east, south] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+  const basis = new THREE.Matrix4();
   for (const [lat, lng, shape, size, mirrored] of SPOTS) {
     const cloud = new THREE.Mesh(shapes[shape], material);
     cloud.renderOrder = 11; // after the night shade, which would otherwise darken them
     toVector(lat, lng, 0.17, cloud.position);
+    up.copy(cloud.position).normalize();
+    east.set(0, 1, 0).cross(up).normalize();
+    cloud.quaternion.setFromRotationMatrix(basis.makeBasis(east, up, south.crossVectors(east, up)));
     cloud.scale.set(mirrored ? -size : size, size, size);
     group.add(cloud);
   }
-  /** Turns every cloud to the camera; call each frame, after the group has drifted. */
-  const face = (camera: THREE.Camera) => {
-    const turn = group.quaternion.clone().invert().multiply(camera.quaternion);
-    for (const cloud of group.children) cloud.quaternion.copy(turn);
-  };
-  return { group, material, face };
+  return { group, material };
 }
