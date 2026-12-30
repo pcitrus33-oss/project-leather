@@ -103,7 +103,7 @@ On this Windows machine, Node may be missing from the Bash tool's PATH. Prefix c
     - **History:** v1.2 tried coarse, faceted NASA-elevation relief, then painted terrain (fields, rivers, mountains, shadows), and the user rejected both. They asked for relief again after v2.4, which became Topography above; painted terrain is still rejected.
     - **Lighting:** a "sun" directional light follows the camera from the upper left. The default globe.gl light was fixed over the North Pole.
   - **Map symbols** are SVG strings in `components/mapIcons.ts`.
-    - **Cities:** three sizes, city < province capital (gold dome) < national capital (spire and waving `flag-icons` flag). Each city gets one of three tower shapes and a pastel colour, chosen from its name.
+    - **Cities:** CSS dots centred on the spot (`.city-dot`): small white = city, medium gold = province capital, larger with a ring and pink centre = national capital. They replaced cartoon towers and flags, which the user found cluttered.
     - **Visibility:** `ALL_CITIES` merges cities.json with province capitals; when one is the same place as the other, the national capital wins. In USA/CAN/CHN a city shows when *its province* is unlocked.
     - **Place symbols:** a tagged pin not near a visible city gets its kind's symbol.
     - **Anchors:** `.city-marker` and `.photo-bubble-anchor` are zero-size anchors on the point.

@@ -7,7 +7,7 @@ import { PROVINCES, getProvince, hasProvinces, type Province } from '../lib/prov
 import cities from '../data/cities.json';
 import { installCameraTilt } from '../lib/cameraTilt';
 import { buildNightShade, isNightAt, sunDirection } from '../lib/dayNight';
-import { cityIconHtml, placeIconHtml, type CityRank } from './mapIcons';
+import { CITY_DOT, placeIconHtml, type CityRank } from './mapIcons';
 import { buildLandMesh, buildLandMeshGently, type LandMesh } from '../lib/landMesh';
 import { showMapColor, showReliefShade } from '../lib/landTexture';
 import { loadHeights, MAX_HEIGHT, type HeightAt } from '../lib/relief';
@@ -761,7 +761,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       if (m.kind === 'city' || m.kind === 'place') {
         const rankClass = m.kind === 'place' ? 'is-place' : m.rank === 'capital' ? 'is-capital' : m.rank === 'provinceCapital' ? 'is-province-capital' : '';
         el.className = `city-marker ${rankClass}`;
-        el.innerHTML = m.kind === 'city' ? cityIconHtml(m.name, m.rank, getCountry(m.iso)?.alpha2) : placeIconHtml(m.name, m.place);
+        el.innerHTML = m.kind === 'city' ? CITY_DOT : placeIconHtml(m.place);
         const label = document.createElement('span');
         label.className = 'city-label';
         label.textContent = m.name;
