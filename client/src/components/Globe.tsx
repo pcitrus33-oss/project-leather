@@ -6,7 +6,6 @@ import { COUNTRIES, flagHtml, getCountry, type Country } from '../lib/countries'
 import { PROVINCES, getProvince, hasProvinces, type Province } from '../lib/provinces';
 import cities from '../data/cities.json';
 import { installCameraTilt } from '../lib/cameraTilt';
-import { makeClouds } from '../lib/clouds';
 import { buildNightShade, isNightAt, sunDirection } from '../lib/dayNight';
 import { CITY_DOT, placeIconHtml, type CityRank } from './mapIcons';
 import { buildLandMesh, buildLandMeshGently, type LandMesh } from '../lib/landMesh';
@@ -168,6 +167,31 @@ function savePov(pov: Pov) {
   } catch {
     // Storage unavailable (private mode etc.) — the in-memory copy still works.
   }
+}
+
+function makeClouds() {
+  const group = new THREE.Group();
+  const material = new THREE.MeshToonMaterial({ color: '#ffffff', transparent: true, opacity: 0.92 });
+  const puff = new THREE.SphereGeometry(1, 16, 12);
+  const spots = [
+    [40, -30], [10, 60], [-25, 140], [55, 120], [-40, -80], [20, -150], [-10, 20], [65, -100],
+  ];
+  for (const [lat, lng] of spots) {
+    const cloud = new THREE.Group();
+    const n = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < n; i++) {
+      const s = 3 + Math.random() * 2.5;
+      const m = new THREE.Mesh(puff, material);
+      m.renderOrder = 11; // after the night shade, which would otherwise darken them
+      m.scale.set(s, s * 0.75, s);
+      m.position.set((i - n / 2) * 3.6, Math.random() * 1.5, Math.random() * 2);
+      cloud.add(m);
+    }
+    toVector(lat, lng, 0.17, cloud.position);
+    cloud.lookAt(0, 0, 0);
+    group.add(cloud);
+  }
+  return { group, material };
 }
 
 /** Clouds float at 17% of the radius: fade them out as the camera comes down to their height. */
@@ -488,11 +512,10 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     const camera = globe.camera();
     const sunOffset = new THREE.Vector3();
 
-    const cloudLayer = makeClouds();
-    const clouds = cloudLayer.group;
+    const { group: clouds, material: cloudMaterial } = makeClouds();
     clouds.name = 'clouds';
     globe.scene().add(clouds);
-    cloudsRef.current = cloudLayer;
+    cloudsRef.current = { group: clouds, material: cloudMaterial };
     handleZoom(currentPov()); // apply the zoom-dependent cloud fade straight away
     let frame = 0;
     const stars = buildStars();
