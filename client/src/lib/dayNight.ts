@@ -1,12 +1,18 @@
 import * as THREE from 'three';
 import { R, toVector } from './sphere';
 
+/** Days since J2000 (2000-01-01 12:00 UTC). */
+const daysSinceJ2000 = (date: Date) => date.getTime() / 86_400_000 - 10_957.5;
+
+/** Greenwich sidereal time in degrees: the right ascension that is over longitude 0 right now. */
+export const siderealAngle = (date = new Date()) => (280.46061837 + 360.98564736629 * daysSinceJ2000(date)) % 360;
+
 /**
  * Where the sun is straight overhead right now (the subsolar point), from the standard low-precision
  * solar formulas (good to a fraction of a degree, plenty for shading a globe).
  */
 function subsolarPoint(date = new Date()) {
-  const days = date.getTime() / 86_400_000 - 10_957.5; // days since J2000 (2000-01-01 12:00 UTC)
+  const days = daysSinceJ2000(date);
   const rad = Math.PI / 180;
   const meanLong = (280.46 + 0.9856474 * days) % 360;
   const anomaly = ((357.528 + 0.9856003 * days) % 360) * rad;
@@ -14,9 +20,7 @@ function subsolarPoint(date = new Date()) {
   const obliquity = (23.439 - 0.0000004 * days) * rad;
   const declination = Math.asin(Math.sin(obliquity) * Math.sin(eclipticLong));
   const rightAscension = Math.atan2(Math.cos(obliquity) * Math.sin(eclipticLong), Math.cos(eclipticLong));
-  // Greenwich sidereal time tells us which longitude faces the sun.
-  const gmst = (280.46061837 + 360.98564736629 * days) % 360;
-  let lng = (rightAscension / rad - gmst) % 360;
+  let lng = (rightAscension / rad - siderealAngle(date)) % 360;
   if (lng > 180) lng -= 360;
   if (lng < -180) lng += 360;
   return { lat: declination / rad, lng };

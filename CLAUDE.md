@@ -85,6 +85,7 @@ On this Windows machine, Node may be missing from the Bash tool's PATH. Prefix c
   - **Camera tilt** (`lib/cameraTilt.ts`): straight down when zoomed out, tilting to ~55° from the surface at the closest zoom (`MAX_TILT` 35°, the user's choice).
     - It wraps `controls.update`: undo the tilt, let OrbitControls update, then re-apply it. The controls keep their own un-tilted maths, while rendering, CSS2D markers and picking (`toGlobeCoords`) all see the tilted camera.
     - If something else moved the camera in between (a `pointOfView` fly-to), it isn't undone.
+  - **Stars** (`lib/stars.ts`): the ~9,000 naked-eye stars of the Yale Bright Star Catalogue (`data/stars.json`, from `scripts/build-stars.mjs`) at their real positions for the current time, as one `Points` drawn infinitely far away. They share `siderealAngle` with the sun in `dayNight.ts`, so sky and night side agree.
   - **Clouds:** a plain three.js group added via `globe.scene()`, faded out by `cloudOpacity` as the camera comes down to their height.
   - **Day/Night view** (`lib/dayNight.ts`, `view` prop):
     - `buildNightShade` is a transparent shader shell (radius 1.0165 R, above raised land) that darkens the night side from the real subsolar point. It is lighter when zoomed in (`setZoom`) and refreshed every minute.

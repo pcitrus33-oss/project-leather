@@ -11,6 +11,7 @@ import { buildLandMesh, buildLandMeshGently, type LandMesh } from '../lib/landMe
 import { showMapColor, showReliefShade } from '../lib/landTexture';
 import { loadHeights, MAX_HEIGHT, type HeightAt } from '../lib/relief';
 import { featureTest, R, toVector } from '../lib/sphere';
+import { buildStars } from '../lib/stars';
 import type { GlobeView, PlaceKind, UnlockedCountry } from '../lib/api';
 import { DEFAULT_FILTERS, type GlobeFilters } from '../lib/globeFilters';
 import './Globe.css';
@@ -509,7 +510,10 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     cloudsRef.current = { group: clouds, material: cloudMaterial };
     handleZoom(currentPov()); // apply the zoom-dependent cloud fade straight away
     let frame = 0;
+    const stars = buildStars();
+    globe.scene().add(stars.points);
     const drift = () => {
+      stars.update();
       clouds.rotation.y += 0.0006;
       sunOffset.set(-1, 1.2, 0).applyQuaternion(camera.quaternion).multiplyScalar(180);
       sun.position.copy(camera.position).setLength(320).add(sunOffset);
