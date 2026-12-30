@@ -56,31 +56,34 @@ export function PhotoGrid({ photos, onOpen }: ViewProps) {
   );
 }
 
+/** Without the caption, cover and place handlers (the front page), tiles can only be dragged and removed. */
 interface EditProps {
   photos: Photo[];
-  captions: Record<string, string>;
+  captions?: Record<string, string>;
   /** Draft place per photo id (null = removed); falls back to the saved one. */
-  locations: Record<string, Location | null>;
-  coverId: string | null;
-  busyId: string | null;
-  onLocate: (id: string) => void;
-  onClearLocation: (id: string) => void;
+  locations?: Record<string, Location | null>;
+  coverId?: string | null;
+  busyId?: string | null;
+  onLocate?: (id: string) => void;
+  onClearLocation?: (id: string) => void;
   onReorder: (photos: Photo[]) => void;
-  onCaption: (id: string, caption: string) => void;
-  onCover: (id: string) => void;
+  onCaption?: (id: string, caption: string) => void;
+  onCover?: (id: string) => void;
   onDelete: (photo: Photo) => void;
+  deleteLabel?: string;
 }
 
 export function EditablePhotoGrid({
   photos,
-  captions,
-  locations,
+  captions = {},
+  locations = {},
   coverId,
   busyId,
   onReorder,
   onCaption,
   onCover,
   onDelete,
+  deleteLabel = 'Delete photo',
   onLocate,
   onClearLocation,
 }: EditProps) {
@@ -106,13 +109,14 @@ export function EditablePhotoGrid({
               photo={p}
               caption={captions[p.id] ?? p.caption}
               location={p.id in locations ? locations[p.id] : p.location}
-              onLocate={() => onLocate(p.id)}
-              onClearLocation={() => onClearLocation(p.id)}
+              onLocate={onLocate && (() => onLocate(p.id))}
+              onClearLocation={() => onClearLocation?.(p.id)}
               isCover={p.id === coverId}
               busy={busyId === p.id}
-              onCaption={(c) => onCaption(p.id, c)}
-              onCover={() => onCover(p.id)}
+              onCaption={onCaption && ((c) => onCaption(p.id, c))}
+              onCover={onCover && (() => onCover(p.id))}
               onDelete={() => onDelete(p)}
+              deleteLabel={deleteLabel}
             />
           ))}
         </div>
@@ -125,16 +129,17 @@ interface TileProps {
   photo: Photo;
   caption: string;
   location: Location | null;
-  onLocate: () => void;
+  onLocate?: () => void;
   onClearLocation: () => void;
   isCover: boolean;
   busy: boolean;
-  onCaption: (caption: string) => void;
-  onCover: () => void;
+  onCaption?: (caption: string) => void;
+  onCover?: () => void;
   onDelete: () => void;
+  deleteLabel: string;
 }
 
-function SortableTile({ photo, caption, location, isCover, busy, onCaption, onCover, onDelete, onLocate, onClearLocation }: TileProps) {
+function SortableTile({ photo, caption, location, isCover, busy, onCaption, onCover, onDelete, deleteLabel, onLocate, onClearLocation }: TileProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: photo.id });
 
   return (
@@ -148,25 +153,29 @@ function SortableTile({ photo, caption, location, isCover, busy, onCaption, onCo
         <span className="edit-tile-grip" aria-hidden="true">⠿</span>
       </div>
       <div className="edit-tile-tools">
-        <button
-          className={`btn btn-icon ${isCover ? 'btn-yellow' : ''}`}
-          onClick={onCover}
-          title={isCover ? 'This is the cover photo' : 'Use as cover photo on the globe'}
-        >
-          {isCover ? '★' : '☆'}
-        </button>
-        <button className="btn btn-icon" onClick={onDelete} title="Delete photo" disabled={busy}>
+        {onCover && (
+          <button
+            className={`btn btn-icon ${isCover ? 'btn-yellow' : ''}`}
+            onClick={onCover}
+            title={isCover ? 'This is the cover photo' : 'Use as cover photo on the globe'}
+          >
+            {isCover ? '★' : '☆'}
+          </button>
+        )}
+        <button className="btn btn-icon" onClick={onDelete} title={deleteLabel} aria-label={deleteLabel} disabled={busy}>
           ×
         </button>
       </div>
-      <input
-        className="input edit-tile-caption"
-        placeholder="Title"
-        value={caption}
-        maxLength={500}
-        onChange={(e) => onCaption(e.target.value)}
-      />
-      {location ? (
+      {onCaption && (
+        <input
+          className="input edit-tile-caption"
+          placeholder="Title"
+          value={caption}
+          maxLength={500}
+          onChange={(e) => onCaption(e.target.value)}
+        />
+      )}
+      {!onLocate ? null : location ? (
         <span className="location-chip edit-tile-location">
           <button className="edit-tile-location-name" onClick={onLocate} title="Change place">
             {location.name}

@@ -27,6 +27,7 @@ function toPhoto(row: PhotoRow) {
     thumbUrl: `/uploads/thumb/${row.id}.jpg`,
     webUrl: `/uploads/web/${row.id}.jpg`,
     originalUrl: `/uploads/original/${row.id}${row.original_ext}`,
+    inGallery: row.gallery_order != null,
     location:
       row.lat == null || row.lng == null
         ? null
@@ -133,14 +134,23 @@ function relockEmpty(iso: string, province: string | null) {
   return { relocked, provinceRelocked };
 }
 
-/** Saves images (original + resized copies) into a country or province, unlocking it if needed. */
-export async function addPhotos(scope: Scope, files: { buffer: Buffer; originalname: string }[], location: Location | null) {
-  const processed: { id: string; ext: string; width: number; height: number }[] = [];
+/** The front page's gallery: photos picked from any country, in their own order. */
+function galleryPhotos() {
+  const rows = db.prepare('SELECT * FROM photos WHERE gallery_order IS NOT NULL ORDER BY gallery_order, created_at').all();
+  return (rows as unknown as PhotoRow[]).map(toPhoto);
+}
+
+/** Where a newly picked photo goes: at the end. */
+const nextGalleryOrder = () => (db.prepare('SELECT COALESCE(MAX(gallery_order), -1) + 1 AS next FROM photos').get() as { next: number }).next;
+
+/** Saves images (original + resized copies) into a country or province, unlocking it if needed. `gallery` also puts one on the front page. */
+export async function addPhotos(scope: Scope, files: { buffer: Buffer; originalname: string; gallery?: boolean }[], location: Location | null) {
+  const processed: { id: string; ext: string; width: number; height: number; gallery: boolean }[] = [];
   const failed: string[] = [];
   for (const file of files) {
     const id = crypto.randomUUID();
     try {
-      processed.push({ id, ...(await processUpload(id, file.buffer, file.originalname)) });
+      processed.push({ id, gallery: !!file.gallery, ...(await processUpload(id, file.buffer, file.originalname)) });
     } catch (err) {
       console.error(`Could not process ${file.originalname}:`, err);
       failed.push(file.originalname);
@@ -154,13 +164,15 @@ export async function addPhotos(scope: Scope, files: { buffer: Buffer; originaln
     const isNew = unlock(scope, now);
     const { max } = db.prepare('SELECT COALESCE(MAX(sort_order), -1) AS max FROM photos WHERE iso = ?').get(scope.iso) as { max: number };
     const insert = db.prepare(
-      `INSERT INTO photos (id, iso, province, original_ext, width, height, sort_order, created_at, lat, lng, place, place_kind)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO photos (id, iso, province, original_ext, width, height, sort_order, created_at, lat, lng, place, place_kind, gallery_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     );
+    let galleryOrder = nextGalleryOrder();
     processed.forEach((p, i) =>
       insert.run(
         p.id, scope.iso, scope.province, p.ext, p.width, p.height, max + 1 + i, now,
         location?.lat ?? null, location?.lng ?? null, location?.name ?? null, location?.kind ?? null,
+        p.gallery ? galleryOrder++ : null,
       ),
     );
     return isNew;
@@ -298,7 +310,10 @@ api.post('/countries/:iso/photos', validIso, upload.array('photos'), async (req,
   const b = req.body ?? {};
   const location = b.lat ? parseLocation({ lat: b.lat, lng: b.lng, name: b.place ?? '', kind: b.kind }) : null;
 
-  const result = await addPhotos(scope, files, location ?? null);
+  // Which of the files (by position) also go on the front page, e.g. "0,2".
+  const gallery = new Set(String(b.gallery ?? '').split(',').filter(Boolean).map(Number));
+
+  const result = await addPhotos(scope, files.map((f, i) => ({ buffer: f.buffer, originalname: f.originalname, gallery: gallery.has(i) })), location ?? null);
   if (!result.added) {
     res.status(422).json({ error: 'None of the files could be read as images', failed: result.failed });
     return;
@@ -351,6 +366,24 @@ api.put('/countries/:iso/theme', validIso, (req, res) => {
   res.json({ theme });
 });
 
+api.get('/gallery', (_req, res) => {
+  res.json({ photos: galleryPhotos() });
+});
+
+/** Rearranges the front page's gallery: ids must list every photo in it once. */
+api.put('/gallery/order', (req, res) => {
+  const ids: unknown = req.body?.ids;
+  const current = new Set(galleryPhotos().map((p) => p.id));
+  if (!Array.isArray(ids) || ids.length !== current.size || new Set(ids).size !== ids.length || !ids.every((id) => current.has(id))) {
+    throw new BadRequest('ids must list every photo in the gallery exactly once');
+  }
+  transaction(() => {
+    const update = db.prepare('UPDATE photos SET gallery_order = ? WHERE id = ?');
+    ids.forEach((id, i) => update.run(i, id));
+  });
+  res.json({ photos: galleryPhotos() });
+});
+
 const settings = () => ({ defaultTheme: defaultTheme(), globeView: globeView() });
 
 api.get('/settings', (_req, res) => {
@@ -367,7 +400,7 @@ api.put('/settings', (req, res) => {
   res.json(settings());
 });
 
-/** Update a photo's caption, story, location (null removes it) and/or province (moves it). */
+/** Update a photo's caption, story, location (null removes it), province (moves it) and/or place in the front page's gallery. */
 api.patch('/photos/:id', (req, res) => {
   const id = String(req.params.id);
   const row = db.prepare('SELECT * FROM photos WHERE id = ?').get(id) as unknown as PhotoRow | undefined;
@@ -375,12 +408,13 @@ api.patch('/photos/:id', (req, res) => {
     res.status(404).json({ error: 'Photo not found' });
     return;
   }
-  const { caption, story, province } = req.body ?? {};
+  const { caption, story, province, inGallery } = req.body ?? {};
   const location = parseLocation(req.body?.location);
   if (caption !== undefined && (typeof caption !== 'string' || caption.length > 500)) throw new BadRequest('Bad caption');
   if (story !== undefined && (typeof story !== 'string' || story.length > 20000)) throw new BadRequest('Bad story');
   if (province !== undefined && !provinceBelongsTo(String(province), row.iso)) throw new BadRequest(`${province} is not a province of ${row.iso}`);
-  if (caption === undefined && story === undefined && location === undefined && province === undefined) throw new BadRequest('Nothing to update');
+  if (inGallery !== undefined && typeof inGallery !== 'boolean') throw new BadRequest('inGallery must be true or false');
+  if (caption === undefined && story === undefined && location === undefined && province === undefined && inGallery === undefined) throw new BadRequest('Nothing to update');
 
   const moved = transaction(() => {
     if (typeof caption === 'string') db.prepare('UPDATE photos SET caption = ? WHERE id = ?').run(caption.trim(), id);
@@ -390,6 +424,8 @@ api.patch('/photos/:id', (req, res) => {
         location?.lat ?? null, location?.lng ?? null, location?.name ?? null, location?.kind ?? null, id,
       );
     }
+    if (inGallery === false) db.prepare('UPDATE photos SET gallery_order = NULL WHERE id = ?').run(id);
+    if (inGallery && row.gallery_order == null) db.prepare('UPDATE photos SET gallery_order = ? WHERE id = ?').run(nextGalleryOrder(), id);
     if (province === undefined || province === row.province) return null;
     unlock({ iso: row.iso, province: String(province) }, new Date().toISOString());
     db.prepare('UPDATE photos SET province = ? WHERE id = ?').run(String(province), id);

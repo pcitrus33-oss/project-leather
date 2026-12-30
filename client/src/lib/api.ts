@@ -38,6 +38,8 @@ export interface Photo {
   webUrl: string;
   originalUrl: string;
   location: Location | null;
+  /** Picked for the front page's gallery. */
+  inGallery: boolean;
 }
 
 /** An unlocked province (USA, Canada, China). */
@@ -124,6 +126,13 @@ export const api = {
   searchPlaces: (q: string, alpha2?: string) =>
     request<PlaceResult[]>(`/api/geocode?${new URLSearchParams({ q, country: alpha2 ?? '' })}`),
 
+  /** Photos picked for the front page, in their own order. */
+  gallery: () => request<{ photos: Photo[] }>('/api/gallery'),
+
+  setGalleryOrder: (ids: string[]) => request<{ photos: Photo[] }>('/api/gallery/order', json('PUT', { ids })),
+
+  setInGallery: (id: string, inGallery: boolean) => request<{ ok: true }>(`/api/photos/${id}`, json('PATCH', { inGallery })),
+
   setTheme: (iso: string, theme: ThemeId, province?: string | null) =>
     request<{ theme: ThemeId }>(`/api/countries/${iso}/theme`, json('PUT', { theme, province })),
 
@@ -148,6 +157,8 @@ export const api = {
     onProgress: (fraction: number) => void,
     location?: Location | null,
     province?: string | null,
+    /** Positions of the files that also go on the front page. */
+    gallery: number[] = [],
   ): Promise<UploadResult> {
     return new Promise((resolve, reject) => {
       const form = new FormData();
@@ -159,6 +170,7 @@ export const api = {
         form.append('place', location.name);
         form.append('kind', location.kind);
       }
+      if (gallery.length) form.append('gallery', gallery.join());
       files.forEach((f) => form.append('photos', f));
       const xhr = new XMLHttpRequest();
       xhr.open('POST', `/api/countries/${iso}/photos`);

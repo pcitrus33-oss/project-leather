@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
 import { AnimatePresence, motion } from 'motion/react';
 import { api, type Location, type Photo, type UnlockedProvince, type UploadResult } from '../lib/api';
 import { getCountry, searchCodes, territoriesOf } from '../lib/countries';
@@ -34,6 +34,8 @@ const sameLocation = (a: Location | null, b: Location | null) =>
 export default function CountryPage() {
   const { iso = '', province: provinceParam } = useParams();
   const navigate = useNavigate();
+  /** Opened from a flag or photo on the front page, so that's where the back button goes. */
+  const fromFront = useLocation().state?.from === 'front';
   const country = getCountry(iso);
   const province = getProvince(provinceParam);
   const validProvince = !provinceParam || province?.iso === iso;
@@ -96,7 +98,7 @@ export default function CountryPage() {
   const goBack = () => {
     // Use real history when we came from inside the app, so browser Back/Forward stay in sync.
     if ((window.history.state?.idx ?? 0) > 0) navigate(-1);
-    else navigate('/');
+    else navigate('/globe');
   };
 
   const changeTheme = async (next: ThemeId) => {
@@ -158,7 +160,7 @@ export default function CountryPage() {
     try {
       const { relocked, provinceRelocked } = await api.deletePhoto(photo.id);
       if (relocked || provinceRelocked) {
-        navigate(relocked ? '/' : `/country/${iso}`, { replace: true });
+        navigate(relocked ? '/globe' : `/country/${iso}`, { replace: true });
         return;
       }
       setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
@@ -198,7 +200,7 @@ export default function CountryPage() {
         <div className="country-empty card">
           <div className="country-empty-icon">🧭</div>
           <h2 className="title">Hmm, that place isn’t on the map.</h2>
-          <button className="btn btn-pink" onClick={() => navigate('/')}>
+          <button className="btn btn-pink" onClick={() => navigate('/globe')}>
             🌍 Back to the globe
           </button>
         </div>
@@ -215,8 +217,8 @@ export default function CountryPage() {
     >
       <header className="country-header">
         <div className="country-header-side">
-          <button className="btn btn-quiet" onClick={province ? () => navigate('/') : goBack}>
-            ← Globe
+          <button className="btn btn-quiet" onClick={province && !fromFront ? () => navigate('/globe') : goBack}>
+            ← {fromFront ? 'Front page' : 'Globe'}
           </button>
         </div>
 

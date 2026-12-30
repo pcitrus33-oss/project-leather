@@ -2,6 +2,15 @@
   position: fixed;
   inset: 0;
   overflow: hidden;
+  /* Until the globe has arrived the pointer and wheel belong to the front page. */
+  pointer-events: none;
+}
+.globe-page.is-active {
+  pointer-events: auto;
+}
+.globe-space {
+  position: absolute;
+  inset: 0;
   /* Space: a soft dark glow. The stars are real ones, drawn by the globe (lib/stars.ts). */
   background: radial-gradient(ellipse at 50% 45%, #232838 0%, #15171f 55%, #0b0c11 100%);
 }
@@ -20,7 +29,7 @@
   pointer-events: none;
   z-index: 5; /* above globe city labels */
 }
-.globe-header > * {
+.is-active .globe-header > * {
   pointer-events: auto;
 }
 
@@ -30,6 +39,11 @@
   gap: 0.3em;
   font-size: clamp(1.8rem, 4vw, 2.6rem);
   font-weight: 600;
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: 1.5;
+  cursor: pointer;
   color: white;
   text-shadow: 3px 3px 0 var(--pink-dark);
 }

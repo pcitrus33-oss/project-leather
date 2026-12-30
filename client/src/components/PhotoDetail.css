@@ -123,3 +123,11 @@
     max-height: none;
   }
 }
+
+.photo-detail-home {
+  align-self: flex-start;
+  text-decoration: none;
+}
+.photo-detail-home:hover {
+  color: var(--accent);
+}

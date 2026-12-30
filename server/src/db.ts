@@ -70,6 +70,11 @@ if (!columns('photos').includes('story')) {
   db.exec(`ALTER TABLE photos ADD COLUMN story TEXT NOT NULL DEFAULT ''`);
 }
 
+// v2.5: photos picked for the front page's gallery, by position there (null = not picked).
+if (!columns('photos').includes('gallery_order')) {
+  db.exec('ALTER TABLE photos ADD COLUMN gallery_order INTEGER');
+}
+
 /** Page themes a country can use; keep in sync with client/src/lib/themes.ts. */
 export const THEME_IDS = ['classic'] as const;
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -127,6 +132,7 @@ export interface PhotoRow {
   place: string | null;
   province: string | null;
   place_kind: string | null;
+  gallery_order: number | null;
 }
 
 export function transaction<T>(fn: () => T): T {

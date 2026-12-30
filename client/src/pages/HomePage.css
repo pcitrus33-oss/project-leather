@@ -1,0 +1,9 @@
+/* One long scroll with nothing at its edge: the globe fills the whole window at the end. */
+html.is-home {
+  scrollbar-width: none;
+}
+/* The way down to the globe: its scroll position drives the darkness, the stars and the globe's rise. */
+.home-descent {
+  height: 170vh;
+  pointer-events: none;
+}

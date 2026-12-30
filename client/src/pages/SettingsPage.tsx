@@ -79,7 +79,7 @@ export default function SettingsPage() {
     >
       <header className="settings-header">
         <button className="btn btn-quiet" onClick={goBack}>
-          ← Globe
+          ← Back
         </button>
         <h1 className="title settings-title">Settings</h1>
       </header>

@@ -1,10 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { AnimatePresence, motion } from 'motion/react';
+import { AnimatePresence, motion, useTransform, type MotionValue } from 'motion/react';
 import Globe, { type GlobeTarget } from '../components/Globe';
-import UnlockModal from '../components/UnlockModal';
-import { api, type GlobeView, type UnlockedCountry, type UploadResult } from '../lib/api';
-import { celebrate } from '../lib/celebrate';
+import { api, type GlobeView, type UnlockedCountry } from '../lib/api';
 import Flag from '../components/Flag';
 import PlaneIcon from '../components/PlaneIcon';
 import SideDock from '../components/SideDock';
@@ -13,12 +11,23 @@ import { DEV, useRevealAll } from '../lib/devMode';
 import { DEFAULT_FILTERS, setGlobeFilters, useGlobeFilters, type GlobeFilters } from '../lib/globeFilters';
 import './GlobePage.css';
 
-export default function GlobePage() {
+interface Props {
+  unlocked: UnlockedCountry[];
+  loaded: boolean;
+  loadError: string | null;
+  /** 0 while on the front page, 1 once the globe has risen into place. */
+  progress: MotionValue<number>;
+  /** The globe has arrived: show its menus and let it be used. */
+  active: boolean;
+  /** False at first, so building the globe doesn't hold up the front page. */
+  mounted: boolean;
+  onAdd: (iso?: string, province?: string) => void;
+  onFront: () => void;
+}
+
+/** Space and the globe, on a fixed layer behind the front page (see HomePage). */
+export default function GlobePage({ unlocked, loaded, loadError, progress, active, mounted, onAdd, onFront }: Props) {
   const navigate = useNavigate();
-  const [unlocked, setUnlocked] = useState<UnlockedCountry[]>([]);
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
-  const [modal, setModal] = useState<{ open: boolean; iso?: string; province?: string }>({ open: false });
   const [lockedPopup, setLockedPopup] = useState<{ target: GlobeTarget; x: number; y: number } | null>(null);
   const revealAll = useRevealAll();
   const [view, setView] = useState<GlobeView>('day');
@@ -28,7 +37,8 @@ export default function GlobePage() {
   const somethingHidden = FILTER_SWITCHES.some(([key]) => !filters[key]);
   // In the URL (replacing, not pushing), so Back from a country opened from the list returns to the list.
   const [params, setParams] = useSearchParams();
-  const listOpen = params.has('countries');
+  const listOpen = active && params.has('countries');
+  const darkness = useTransform(progress, [0, 0.45], [0, 1]);
   const setListOpen = useCallback((open: boolean) => setParams(open ? { countries: '' } : {}, { replace: true }), [setParams]);
 
   useEffect(() => {
@@ -38,25 +48,10 @@ export default function GlobePage() {
       .catch(() => {}); // the globe still works in the default view
   }, []);
 
-  const refresh = useCallback(
-    () =>
-      api
-        .countries()
-        .then((c) => {
-          setUnlocked(c);
-          setLoadError(null);
-        })
-        .catch((e: Error) => setLoadError(e.message))
-        .finally(() => setLoaded(true)),
-    [],
-  );
-
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (!active) setLockedPopup(null);
+  }, [active]);
 
-  const unlockedIsos = useMemo(() => new Set(unlocked.map((u) => u.iso)), [unlocked]);
-  const unlockedProvinces = useMemo(() => new Set(unlocked.flatMap((u) => u.provinces.map((p) => p.id))), [unlocked]);
   const photoTotal = unlocked.reduce((n, u) => n + u.count, 0);
 
   // Saved to settings like the Settings page's globe view; put back if saving fails.
@@ -66,40 +61,38 @@ export default function GlobePage() {
     api.saveSettings({ globeView: next }).catch(() => setView(previous));
   };
 
-  const handleUploaded = (_iso: string, result: UploadResult) => {
-    setModal({ open: false });
-    refresh();
-    if (result.newlyUnlocked) celebrate();
-  };
-
   return (
     // Close on pointer-down: the globe reports clicks on pointer-up, so a new popup opens after this.
-    <div className="globe-page" onPointerDown={() => setLockedPopup(null)}>
-      <Globe
-        unlocked={unlocked}
-        revealAll={revealAll}
-        view={view}
-        filters={filters}
-        onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
-        onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
-      />
+    <div className={`globe-page ${active ? 'is-active' : ''}`} onPointerDown={() => setLockedPopup(null)}>
+      <motion.div className="globe-space" style={{ opacity: darkness }} />
+      {mounted && (
+        <Globe
+          unlocked={unlocked}
+          revealAll={revealAll}
+          view={view}
+          filters={filters}
+          progress={progress}
+          onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
+          onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
+        />
+      )}
 
-      <header className="globe-header">
-        <motion.h1
-          className="title globe-logo"
-          initial={{ y: -40, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ type: 'spring', stiffness: 300, damping: 18 }}
-        >
+      <motion.header
+        className="globe-header"
+        initial={false}
+        animate={active ? { y: 0, opacity: 1 } : { y: -40, opacity: 0 }}
+        transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+      >
+        <button className="title globe-logo" onClick={onFront} title="Back up to the front page">
           Project Leather
           <span className="globe-logo-icon">
             <PlaneIcon />
           </span>
-        </motion.h1>
-      </header>
+        </button>
+      </motion.header>
 
       {/* Kept out while there's nothing on the globe yet, so "Unlock a country" is easy to find. */}
-      <SideDock pinned={loaded && unlocked.length === 0} label="Globe menu" dot={somethingHidden}>
+      {active && <SideDock pinned={loaded && unlocked.length === 0} label="Globe menu" dot={somethingHidden}>
         <div className="globe-dock-stat">
           <b>{unlocked.length}</b>
           <span>{unlocked.length === 1 ? 'Country' : 'Countries'} visited</span>
@@ -108,7 +101,7 @@ export default function GlobePage() {
           <b>{photoTotal}</b>
           <span>{photoTotal === 1 ? 'Photo' : 'Photos'} uploaded</span>
         </div>
-        <button className="btn btn-pink" onClick={() => setModal({ open: true })}>
+        <button className="btn btn-pink" onClick={() => onAdd()}>
           Unlock a country
         </button>
         <button className="btn" onClick={() => setFilterOpen((o) => !o)} aria-expanded={filterOpen}>
@@ -127,6 +120,9 @@ export default function GlobePage() {
             </button>
           </div>
         )}
+        <button className="btn" onClick={onFront}>
+          Front page
+        </button>
         <Link to="/settings" className="btn">
           Settings
         </Link>
@@ -135,14 +131,14 @@ export default function GlobePage() {
             Developer site{revealAll ? ' · all shown' : ''}
           </Link>
         )}
-      </SideDock>
+      </SideDock>}
 
-      <CountriesSheet unlocked={unlocked} open={listOpen} onOpenChange={setListOpen} />
+      {active && <CountriesSheet unlocked={unlocked} open={listOpen} onOpenChange={setListOpen} />}
 
       {loadError && <div className="globe-alert chip cartoon">😿 Can’t reach the photo server — is it running?</div>}
 
       <AnimatePresence>
-        {loaded && !loadError && unlocked.length === 0 && !modal.open && (
+        {active && loaded && !loadError && unlocked.length === 0 && (
           <motion.div
             className="globe-hint card cartoon"
             initial={{ y: 20, opacity: 0 }}
@@ -177,7 +173,7 @@ export default function GlobePage() {
             <button
               className="btn btn-yellow"
               onClick={() => {
-                setModal({ open: true, iso: lockedPopup.target.country.iso, province: lockedPopup.target.province?.id });
+                onAdd(lockedPopup.target.country.iso, lockedPopup.target.province?.id);
                 setLockedPopup(null);
               }}
             >
@@ -186,16 +182,6 @@ export default function GlobePage() {
           </motion.div>
         )}
       </AnimatePresence>
-
-      <UnlockModal
-        open={modal.open}
-        iso={modal.iso}
-        province={modal.province}
-        unlockedIsos={unlockedIsos}
-        unlockedProvinces={unlockedProvinces}
-        onClose={() => setModal({ open: false })}
-        onUploaded={handleUploaded}
-      />
     </div>
   );
 }

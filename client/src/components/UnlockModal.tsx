@@ -23,6 +23,8 @@ interface Props {
 interface Picked {
   file: File;
   url: string;
+  /** Also goes in the front page's gallery. */
+  gallery: boolean;
 }
 
 export default function UnlockModal({
@@ -86,7 +88,7 @@ export default function UnlockModal({
   const addFiles = (list: FileList | null) => {
     if (!list) return;
     const images = [...list].filter((f) => f.type.startsWith('image/'));
-    setFiles((prev) => [...prev, ...images.map((file) => ({ file, url: URL.createObjectURL(file) }))]);
+    setFiles((prev) => [...prev, ...images.map((file) => ({ file, url: URL.createObjectURL(file), gallery: false }))]);
   };
 
   const removeFile = (i: number) =>
@@ -94,6 +96,8 @@ export default function UnlockModal({
       URL.revokeObjectURL(prev[i].url);
       return prev.filter((_, j) => j !== i);
     });
+
+  const toggleGallery = (i: number) => setFiles((prev) => prev.map((f, j) => (j === i ? { ...f, gallery: !f.gallery } : f)));
 
   const upload = async () => {
     if (!country || files.length === 0 || (needsProvince && !prov)) return;
@@ -106,6 +110,7 @@ export default function UnlockModal({
         setProgress,
         location,
         prov?.id,
+        files.flatMap((f, i) => (f.gallery ? [i] : [])),
       );
       onUploaded(country.iso, result, prov?.id ?? null);
       if (result.failed.length) alert(`These files couldn't be read as images:\n${result.failed.join('\n')}`);
@@ -254,6 +259,7 @@ export default function UnlockModal({
                   <small>JPG, PNG, WebP… as many as you like</small>
                 </div>
 
+                {files.length > 0 && <p className="preview-hint">Press ☆ on your best photos to show them on the front page too.</p>}
                 {files.length > 0 && (
                   <div className="preview-grid">
                     {files.map((f, i) => (
@@ -265,6 +271,15 @@ export default function UnlockModal({
                         transition={{ type: 'spring', stiffness: 500, damping: 25 }}
                       >
                         <img src={f.url} alt="" />
+                        <button
+                          className={`preview-pick ${f.gallery ? 'is-picked' : ''}`}
+                          onClick={() => toggleGallery(i)}
+                          disabled={busy}
+                          aria-pressed={f.gallery}
+                          title={f.gallery ? 'On the front page' : 'Show on the front page'}
+                        >
+                          {f.gallery ? '★' : '☆'}
+                        </button>
                         {!busy && (
                           <button className="preview-remove" onClick={() => removeFile(i)} aria-label="Remove">
                             ×

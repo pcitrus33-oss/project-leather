@@ -212,3 +212,29 @@
   font-size: 0.9rem;
   padding: 0.4em 1em;
 }
+
+/* ★ on a preview: also show this photo on the front page */
+.preview-pick {
+  position: absolute;
+  bottom: 4px;
+  left: 4px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: white;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+.preview-pick.is-picked {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: white;
+}
+.preview-hint {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-soft);
+}

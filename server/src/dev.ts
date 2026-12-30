@@ -39,7 +39,7 @@ devApi.post('/seed', async (_req, res) => {
   for (const s of SAMPLES) {
     const label = s.location?.name ?? s.scope.province ?? s.scope.iso;
     const files = await Promise.all(
-      Array.from({ length: s.count }, async (_, i) => ({ buffer: await sampleImage(`${label} ${i + 1}`, n + i), originalname: `sample-${n + i}.jpg` })),
+      Array.from({ length: s.count }, async (_, i) => ({ buffer: await sampleImage(`${label} ${i + 1}`, n + i), originalname: `sample-${n + i}.jpg`, gallery: i === 0 })),
     );
     n += (await addPhotos(s.scope, files, s.location)).added;
   }

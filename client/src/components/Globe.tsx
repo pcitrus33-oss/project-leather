@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { MotionValue } from 'motion/react';
 import GlobeGL, { type GlobeMethods } from 'react-globe.gl';
 import * as THREE from 'three';
 import { COUNTRIES, flagHtml, getCountry, type Country } from '../lib/countries';
@@ -30,6 +31,8 @@ interface Props {
   view?: GlobeView;
   /** What to show (the globe page's Filter switches). */
   filters?: GlobeFilters;
+  /** How far the globe has risen into place: 0 = out of sight below the screen, 1 = there. */
+  progress: MotionValue<number>;
   /** An unlocked country/province (or a photo bubble) was clicked; the camera has already flown there. */
   onOpen: (iso: string, province: string | null) => void;
   /** A locked country/province was clicked at screen position x/y. */
@@ -139,6 +142,11 @@ function buildStems(spots: { lat: number; lng: number }[], heightAt: HeightAt | 
 }
 
 const DEFAULT_POV = { lat: 25, lng: 10, altitude: window.innerWidth < 600 ? 3.8 : 2.3 };
+/** A pause this long ends one turn of the wheel and starts the next. */
+const WHEEL_PAUSE_MS = 180;
+/** "Around the globe" also counts as the globe for zooming: this much of its radius. */
+const WHEEL_REACH = 1.12;
+
 const FLY_MS = 900;
 const AUTO_SPIN_RESUME_MS = 6000;
 
@@ -205,7 +213,7 @@ const PROVINCE_BORDER = '#6b779c';
 /** How often the day/night line moves to the current time. */
 const SUN_UPDATE_MS = 60_000;
 
-export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, onOpen, onLockedClick }: Props) {
+export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, progress, onOpen, onLockedClick }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   /** "c:ISO" or "p:PROVINCE" under the pointer. */
@@ -522,6 +530,69 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     drift();
     clouds.userData.stop = () => cancelAnimationFrame(frame);
   }, [pauseSpin, handleZoom]);
+
+  // The rise from below the screen: shifting the camera's picture, rather than the canvas, keeps the whole
+  // screen covered in stars. Nothing is drawn while the front page hides it.
+  const sizeRef = useRef(size);
+  sizeRef.current = size;
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe || !landReady) return;
+    const camera = globe.camera() as THREE.PerspectiveCamera;
+    let paused = false;
+    const place = (p: number) => {
+      const { w, h } = sizeRef.current;
+      const left = 1 - THREE.MathUtils.clamp((p - 0.25) / 0.65, 0, 1);
+      if (left > 0) camera.setViewOffset(w, h, 0, -h * left ** 2, w, h);
+      else if (camera.view?.enabled) camera.clearViewOffset();
+      wrapperRef.current!.style.opacity = String(THREE.MathUtils.smoothstep(p, 0.15, 0.6));
+      if (paused !== p <= 0.1) {
+        paused = p <= 0.1;
+        if (paused) globe.pauseAnimation();
+        else globe.resumeAnimation();
+      }
+    };
+    place(progress.get());
+    return progress.on('change', place);
+  }, [progress, landReady, size]);
+
+  // The wheel zooms on (or just around) the globe and scrolls the page in open space. What a turn of the wheel
+  // does is settled when it starts, so arriving at the globe doesn't run straight on into zooming.
+  useEffect(() => {
+    const wrapper = wrapperRef.current;
+    const globe = globeRef.current;
+    if (!wrapper || !globe || !landReady) return;
+    const canvas = globe.renderer().domElement;
+    const ray = new THREE.Raycaster();
+    const centre = new THREE.Vector3();
+    let last = 0;
+    let zooming = false;
+    const onAnyWheel = (e: WheelEvent) => {
+      if (!e.isTrusted) return;
+      if (e.timeStamp - last > WHEEL_PAUSE_MS) {
+        const box = canvas.getBoundingClientRect();
+        const at = new THREE.Vector2(((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2);
+        ray.setFromCamera(at, globe.camera());
+        zooming = wrapper.contains(e.target as Node) && ray.ray.distanceToPoint(centre) < R * WHEEL_REACH;
+      }
+      last = e.timeStamp;
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.isTrusted) return; // our own copy, below
+      if (!zooming) return e.stopPropagation(); // the page scrolls instead
+      if (e.target === canvas) return; // the globe's own controls zoom
+      // Over a photo bubble: hand it to the globe.
+      e.preventDefault();
+      e.stopPropagation();
+      canvas.dispatchEvent(new WheelEvent('wheel', e));
+    };
+    window.addEventListener('wheel', onAnyWheel, { capture: true, passive: true });
+    wrapper.addEventListener('wheel', onWheel, { capture: true, passive: false });
+    return () => {
+      window.removeEventListener('wheel', onAnyWheel, { capture: true });
+      wrapper.removeEventListener('wheel', onWheel, { capture: true });
+    };
+  }, [landReady]);
 
   useEffect(() => {
     if (nightRef.current) nightRef.current.mesh.visible = view === 'daynight';

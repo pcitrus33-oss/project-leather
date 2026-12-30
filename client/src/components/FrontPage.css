@@ -1,0 +1,120 @@
+/* Scrolls over the fixed space layer (.globe-page), which darkens the page behind it. */
+.front {
+  position: relative;
+  z-index: 1;
+}
+.front-hero {
+  min-height: 82vh; /* the gallery peeks in below */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 56px;
+  padding: 72px 40px 56px;
+  text-align: center;
+}
+.front-hero.is-alone {
+  min-height: 100vh;
+}
+.front-title {
+  font-size: clamp(2.2rem, 6.5vw, 5.2rem);
+  font-weight: 300;
+  letter-spacing: 0.16em;
+  /* Balances the space after the last letter, so the title sits truly centred. */
+  margin-right: -0.16em;
+  line-height: 1.1;
+}
+.front-dashboard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 36px;
+}
+.front-stats {
+  display: flex;
+  margin: 0;
+}
+.front-stats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 clamp(20px, 5vw, 56px);
+}
+.front-stats > div + div {
+  border-left: 1px solid var(--line);
+}
+.front-stats dd {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(2.6rem, 5vw, 3.8rem);
+  font-weight: 300;
+  line-height: 1;
+}
+.front-flags {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 16px;
+  max-width: 640px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.front-flags a {
+  display: block;
+  font-size: 1.5rem;
+  line-height: 1;
+  transition: translate 0.2s;
+}
+.front-flags a:hover {
+  translate: 0 -3px;
+}
+.front-hint,
+.front-edit-hint {
+  max-width: 420px;
+  margin: 0 auto;
+  color: var(--ink-soft);
+  text-align: center;
+}
+.front-edit-hint {
+  max-width: none;
+  margin-bottom: 24px;
+}
+.front-gallery {
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 0 56px 40px;
+}
+
+/* The shortcut down, where the globe page has its countries tab */
+.front-globe {
+  position: fixed;
+  z-index: 8;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  padding: 16px 32px 14px;
+  border: 1px solid var(--line);
+  border-bottom: none;
+  background: var(--paper);
+  font-family: var(--font-display);
+  font-size: 0.8rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.front-globe:hover {
+  color: var(--accent);
+}
+
+@media (max-width: 600px) {
+  .front-hero {
+    gap: 40px;
+    padding: 56px 20px 40px;
+  }
+  .front-gallery {
+    padding: 0 16px 32px;
+  }
+}

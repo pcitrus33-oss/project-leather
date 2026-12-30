@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { motion } from 'motion/react';
 import { api, type Location, type Photo } from '../lib/api';
 import SideDock from './SideDock';
@@ -8,14 +9,17 @@ import './PhotoDetail.css';
 interface Props {
   photos: Photo[];
   index: number;
-  coverId: string | null;
+  coverId?: string | null;
   /** ISO alpha-2 of the country, to keep place search inside it. */
   alpha2?: string;
   onIndex: (index: number) => void;
   onClose: () => void;
-  /** A photo's caption, story or place was saved. */
+  /** Where the photo lives, linked beside it (on the front page, whose photos come from everywhere). */
+  home?: { to: string; label: string };
+  /** A photo's caption, story, place or front page pick was saved. */
   onChange: (photo: Photo) => void;
-  onCover: (id: string) => Promise<void>;
+  /** Without it there's no cover to choose here. */
+  onCover?: (id: string) => Promise<void>;
   onDelete: (photo: Photo) => void;
 }
 
@@ -24,7 +28,7 @@ interface Props {
  * beside it. Captions and stories only ever show here, never on the page's grid. Editing lives in a
  * pull tab on the right edge, like the page's own menu.
  */
-export default function PhotoDetail({ photos, index, coverId, alpha2, onIndex, onClose, onChange, onCover, onDelete }: Props) {
+export default function PhotoDetail({ photos, index, coverId, alpha2, home, onIndex, onClose, onChange, onCover, onDelete }: Props) {
   const photo = photos[index];
   // Only the photo it opened on grows out of the grid; the next/previous ones just fade in.
   const openedId = useRef(photo?.id).current;
@@ -89,6 +93,12 @@ export default function PhotoDetail({ photos, index, coverId, alpha2, onIndex, o
       onChange({ ...photo, location });
       setLocating(false);
     }, 'save the place');
+
+  const togglePick = () =>
+    run(async () => {
+      await api.setInGallery(photo.id, !photo.inGallery);
+      onChange({ ...photo, inGallery: !photo.inGallery });
+    }, 'change the front page');
 
   return (
     <motion.div
@@ -162,6 +172,11 @@ export default function PhotoDetail({ photos, index, coverId, alpha2, onIndex, o
             )}
           </>
         )}
+        {home && !editing && (
+          <Link className="photo-detail-home eyebrow" to={home.to} state={{ from: 'front' }}>
+            See {home.label} →
+          </Link>
+        )}
       </aside>
 
       {/* Kept out while writing, so Save and Cancel are always in reach. */}
@@ -188,8 +203,19 @@ export default function PhotoDetail({ photos, index, coverId, alpha2, onIndex, o
                 Remove place
               </button>
             )}
-            <button className="btn" onClick={() => run(() => onCover(photo.id), 'set the cover')} disabled={busy || photo.id === coverId}>
-              {photo.id === coverId ? 'Cover photo ✓' : 'Use as cover'}
+            {onCover && (
+              <button className="btn" onClick={() => run(() => onCover(photo.id), 'set the cover')} disabled={busy || photo.id === coverId}>
+                {photo.id === coverId ? 'Cover photo ✓' : 'Use as cover'}
+              </button>
+            )}
+            <button
+              className="btn"
+              onClick={togglePick}
+              disabled={busy}
+              aria-pressed={photo.inGallery}
+              title={photo.inGallery ? 'Press to take it off the front page' : undefined}
+            >
+              {photo.inGallery ? 'On front page ✓' : 'Add to front page'}
             </button>
             <button className="btn" onClick={() => onDelete(photo)} disabled={busy}>
               Delete photo
