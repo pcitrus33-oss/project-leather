@@ -10,6 +10,8 @@ export interface GlobeFilters {
   clouds: boolean;
   /** Unlocked land in soft map colours; off, it's white. A look, not something hidden. */
   mapColor: boolean;
+  /** Unlocked land raised into mountains. Also a look. */
+  topography: boolean;
 }
 
 export const DEFAULT_FILTERS: GlobeFilters = {
@@ -20,6 +22,7 @@ export const DEFAULT_FILTERS: GlobeFilters = {
   cityNames: true,
   clouds: true,
   mapColor: true,
+  topography: true,
 };
 
 const KEY = 'globe-filters';

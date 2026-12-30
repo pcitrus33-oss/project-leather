@@ -1,13 +1,15 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Feature, MultiPolygon, Polygon } from 'geojson';
-import { withMapColor } from './mapColor';
-import { featureTest, polygonSurface, R, toVector } from './sphere';
+import { withLandTextures } from './landTexture';
+import type { HeightAt } from './relief';
+import { featureTest, polygonSurface, R, splitEdge, toVector } from './sphere';
 
 /**
  * Lets a material raise or sink vertices by a per-vertex `lift` attribute (extra altitude, as a fraction
  * of the globe radius), on the GPU. Only vertices above the globe surface move, so a region's top and
- * the upper edge of its sides rise while the sides' bottom stays on the ground.
+ * the upper edge of its sides rise while the sides' bottom stays on the ground. A negative lift sinks the
+ * region out of sight, flat just above the sea.
  * `hideable` adds a per-vertex `shown` (0 or 1): hidden lines collapse to a point at the globe's centre.
  */
 function withLift<M extends THREE.Material>(material: M, hideable = false): M {
@@ -18,7 +20,7 @@ function withLift<M extends THREE.Material>(material: M, hideable = false): M {
         '#include <begin_vertex>',
         `#include <begin_vertex>
         float liftR = length(transformed);
-        if (liftR > ${R.toFixed(1)} * 1.0001) transformed *= (liftR + lift * ${R.toFixed(1)}) / liftR;
+        if (liftR > ${R.toFixed(1)} * 1.0001) transformed *= (lift < 0.0 ? ${R.toFixed(1)} * 1.0005 : liftR + lift * ${R.toFixed(1)}) / liftR;
         ${hideable ? 'transformed *= shown;' : ''}`,
       );
   };
@@ -31,6 +33,8 @@ function withLift<M extends THREE.Material>(material: M, hideable = false): M {
 export interface Region {
   key: string;
   feature: Feature<Polygon | MultiPolygon>;
+  /** Only ever seen from far away, so its relief can be coarser. */
+  farOnly?: boolean;
 }
 
 /**
@@ -42,18 +46,47 @@ export interface LandMesh<T extends Region> {
   object: THREE.Group;
   /** Recolour one region's top and sides. `mapped` (0 to 1) is how strongly the map colours tint it while those are on. */
   setColor: (key: string, top: THREE.ColorRepresentation, side: THREE.ColorRepresentation, mapped: number) => void;
-  /** Raise (or sink, if negative) one region and its borders by this much altitude. */
+  /** Raise (or, if negative, sink out of sight just above the sea) one region and its borders by this much altitude. */
   setLift: (key: string, lift: number) => void;
   /** Show or hide one region's border lines. */
   setBorderShown: (key: string, shown: boolean) => void;
+  dispose: () => void;
   /** The region at a point, or null. */
   regionAt: (lat: number, lng: number) => T | null;
 }
 
+/** Size of the triangles on relief: ~30 km. The slope shading (lib/landTexture.ts) is far finer. */
+const RELIEF_EDGE_DEG = 0.3;
+const FAR_RELIEF_EDGE_DEG = 0.8;
+
 /**
  * @param alt height of the flat tops when not lifted (fraction of the globe radius); borders sit just above.
+ * @param heightAt makes a finer mesh whose tops follow the ground's relief, on top of `alt`.
  */
-export function buildLandMesh<T extends Region>(regions: T[], alt: number, borderColor = '#2b3a67'): LandMesh<T> {
+export function buildLandMesh<T extends Region>(...args: Parameters<typeof buildSteps<T>>): LandMesh<T> {
+  const steps = buildSteps(...args);
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+
+/** The same, a few milliseconds at a time so the page stays responsive. Null if `cancelled` along the way. */
+export async function buildLandMeshGently<T extends Region>(cancelled: () => boolean, ...args: Parameters<typeof buildSteps<T>>): Promise<LandMesh<T> | null> {
+  const steps = buildSteps(...args);
+  let started = performance.now();
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+    if (performance.now() - started < 8) continue;
+    await new Promise((resolve) => setTimeout(resolve));
+    if (cancelled()) return null;
+    started = performance.now();
+  }
+}
+
+/** Pauses after every polygon, then returns the finished mesh. */
+function* buildSteps<T extends Region>(regions: T[], alt: number, borderColor = '#2b3a67', heightAt?: HeightAt): Generator<void, LandMesh<T>> {
   const pieces: THREE.BufferGeometry[] = [];
   const ranges = new Map<string, { top: [number, number][]; side: [number, number][]; border: [number, number] }>();
   const borders: number[] = [];
@@ -70,39 +103,42 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
 
   for (const region of regions) {
     const g = region.feature.geometry;
+    // Edges up to 3° keep a flat top within ~0.03 units of the curved surface.
+    const maxEdge = !heightAt ? 3 : region.farOnly ? FAR_RELIEF_EDGE_DEG : RELIEF_EDGE_DEG;
     const range = { top: [] as [number, number][], side: [] as [number, number][], border: [borders.length / 3, 0] as [number, number] };
     ranges.set(region.key, range);
     for (const coords of g.type === 'Polygon' ? [g.coordinates] : g.coordinates) {
-      // Edges up to 3° keep the flat top within ~0.03 units of the curved surface.
-      const { top, sides } = polygonSurface(coords, alt, 3, true);
+      const { top, sides } = polygonSurface(coords, alt, maxEdge, true, heightAt);
       add(top, range.top);
       add(sides!, range.side);
       for (const ring of coords) {
         for (let i = 1; i < ring.length; i++) {
           // Split long edges (the 49th parallel is one 27° edge) like the tops, so the line follows the curve.
-          const [[x0, y0], [x1, y1]] = [ring[i - 1], ring[i]];
+          const [a, b] = [ring[i - 1], ring[i]];
           // (Edges jumping across the date line stay one segment, or they'd wrap round the globe.)
-          const steps = Math.abs(x1 - x0) > 180 ? 1 : Math.ceil(Math.hypot(x1 - x0, y1 - y0) / 3);
-          for (let s = 0; s < steps; s++) {
-            for (const t of [s / steps, (s + 1) / steps]) {
-              toVector(y0 + (y1 - y0) * t, x0 + (x1 - x0) * t, alt + 0.0005, v);
+          const along = Math.abs(b[0] - a[0]) > 180 ? [a, b] : splitEdge(a, b, maxEdge, !!heightAt);
+          for (let k = 1; k < along.length; k++) {
+            for (const [lng, lat] of [along[k - 1], along[k]]) {
+              toVector(lat, lng, alt + 0.0005 + (heightAt?.(lat, lng) ?? 0), v);
               borders.push(v.x, v.y, v.z);
             }
           }
         }
       }
+      yield;
     }
     range.border[1] = borders.length / 3 - range.border[0];
   }
 
-  const merged = mergeGeometries(pieces)!;
+  // (With no regions at all, e.g. relief before anything is unlocked, there's nothing to merge.)
+  const merged = pieces.length ? mergeGeometries(pieces)! : new THREE.BufferGeometry().setAttribute('color', new THREE.Float32BufferAttribute([], 3));
   pieces.forEach((p) => p.dispose());
   const colors = merged.attributes.color as THREE.BufferAttribute;
   const lifts = new THREE.Float32BufferAttribute(new Float32Array(vertexCount), 1);
   merged.setAttribute('lift', lifts);
   const mappeds = new THREE.Float32BufferAttribute(new Float32Array(vertexCount), 1);
   merged.setAttribute('mapped', mappeds);
-  const land = new THREE.Mesh(merged, withMapColor(withLift(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
+  const land = new THREE.Mesh(merged, withLandTextures(withLift(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }))));
 
   const lineGeo = new THREE.BufferGeometry();
   lineGeo.setAttribute('position', new THREE.Float32BufferAttribute(borders, 3));
@@ -121,6 +157,10 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
     for (const [start, count] of list) for (let i = start; i < start + count; i++) colors.setXYZ(i, color.r, color.g, color.b);
   };
 
+  // Skipping repeats keeps hovering cheap: every region is repainted each time, but only one or two change.
+  const lastColor = new Map<string, string>();
+  const lastLift = new Map<string, number>();
+
   // Point-in-region lookup for hover and clicks, with a bounding-box shortlist.
   const tests = regions.map((r) => {
     const [[w, s], [e, n]] = boundsOf(r);
@@ -131,7 +171,9 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
     object,
     setColor(key, top, side, mapped) {
       const range = ranges.get(key);
-      if (!range) return;
+      const look = `${top} ${side} ${mapped}`;
+      if (!range || lastColor.get(key) === look) return;
+      lastColor.set(key, look);
       paint(range.top, top);
       paint(range.side, side);
       for (const [start, count] of [...range.top, ...range.side]) for (let i = start; i < start + count; i++) mappeds.setX(i, mapped);
@@ -140,7 +182,8 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
     },
     setLift(key, lift) {
       const range = ranges.get(key);
-      if (!range) return;
+      if (!range || lastLift.get(key) === lift) return;
+      lastLift.set(key, lift);
       for (const [start, count] of [...range.top, ...range.side]) for (let i = start; i < start + count; i++) lifts.setX(i, lift);
       for (let i = range.border[0]; i < range.border[0] + range.border[1]; i++) lineLifts.setX(i, lift);
       lifts.needsUpdate = true;
@@ -151,6 +194,12 @@ export function buildLandMesh<T extends Region>(regions: T[], alt: number, borde
       if (!range) return;
       for (let i = range.border[0]; i < range.border[0] + range.border[1]; i++) lineShown.setX(i, shown ? 1 : 0);
       lineShown.needsUpdate = true;
+    },
+    dispose() {
+      for (const o of [land, lines]) {
+        o.geometry.dispose();
+        o.material.dispose();
+      }
     },
     regionAt(lat, lng) {
       for (const t of tests) {

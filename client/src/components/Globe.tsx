@@ -7,8 +7,9 @@ import cities from '../data/cities.json';
 import { installCameraTilt } from '../lib/cameraTilt';
 import { buildNightShade, isNightAt, sunDirection } from '../lib/dayNight';
 import { cityIconHtml, placeIconHtml, type CityRank } from './mapIcons';
-import { buildLandMesh, type LandMesh } from '../lib/landMesh';
-import { showMapColor } from '../lib/mapColor';
+import { buildLandMesh, buildLandMeshGently, type LandMesh } from '../lib/landMesh';
+import { showMapColor, showReliefShade } from '../lib/landTexture';
+import { loadHeights, MAX_HEIGHT, type HeightAt } from '../lib/relief';
 import { featureTest, R, toVector } from '../lib/sphere';
 import type { GlobeView, PlaceKind, UnlockedCountry } from '../lib/api';
 import { DEFAULT_FILTERS, type GlobeFilters } from '../lib/globeFilters';
@@ -55,8 +56,8 @@ const COUNTRY_ALT = 0.006;
 const PROVINCE_ALT = 0.0063;
 /** Extra height for unlocked countries/provinces: they stand at ~0.014. */
 const UNLOCKED_LIFT = 0.008;
-/** USA/Canada/China's country shape sinks out of the way while their provinces are shown. */
-const SUNK_LIFT = -0.0055;
+/** Sinks a shape out of the way: USA/Canada/China while their provinces show, and flat land replaced by relief. */
+const SUNK_LIFT = -1;
 
 type CityMarker = {
   kind: 'city';
@@ -104,7 +105,6 @@ const ALL_CITIES: CityMarker[] = (() => {
 const STEM_ALT = 0.035;
 /** Cities and symbols stand on top of raised (unlocked) land. */
 const SYMBOL_ALT = 0.015;
-const markerAltitude = (d: object) => ((d as Marker).kind === 'bubble' ? STEM_ALT : SYMBOL_ALT);
 
 /** At most this many photo bubbles on the globe: half the most recent places, half picked at random. */
 const MAX_BUBBLES = 20;
@@ -123,14 +123,14 @@ function pickBubbles<T extends { latestAt: string }>(all: T[]): T[] {
 /** Thin ink stems from each bubble's spot up to the bubble, as one instanced mesh. */
 const STEM_GEO = new THREE.CylinderGeometry(0.11, 0.11, 1, 6).translate(0, 0.5, 0);
 const STEM_MATERIAL = new THREE.MeshBasicMaterial({ color: '#2b3a67' });
-function buildStems(spots: { lat: number; lng: number }[]) {
+function buildStems(spots: { lat: number; lng: number }[], heightAt: HeightAt | null) {
   const mesh = new THREE.InstancedMesh(STEM_GEO, STEM_MATERIAL, Math.max(spots.length, 1));
   mesh.count = spots.length;
   const up = new THREE.Vector3(0, 1, 0);
   const base = new THREE.Vector3();
-  const length = R * (STEM_ALT - COUNTRY_ALT);
   spots.forEach((s, i) => {
     toVector(s.lat, s.lng, COUNTRY_ALT, base);
+    const length = R * (STEM_ALT - COUNTRY_ALT + (heightAt?.(s.lat, s.lng) ?? 0));
     const q = new THREE.Quaternion().setFromUnitVectors(up, base.clone().normalize());
     mesh.setMatrixAt(i, new THREE.Matrix4().compose(base, q, new THREE.Vector3(1, length, 1)));
   });
@@ -173,6 +173,7 @@ function makeClouds() {
     for (let i = 0; i < n; i++) {
       const s = 3 + Math.random() * 2.5;
       const m = new THREE.Mesh(puff, material);
+      m.renderOrder = 11; // after the night shade, which would otherwise darken them
       m.scale.set(s, s * 0.75, s);
       m.position.set((i - n / 2) * 3.6, Math.random() * 1.5, Math.random() * 2);
       cloud.add(m);
@@ -189,8 +190,16 @@ function cloudOpacity(altitude: number) {
   return 0.92 * THREE.MathUtils.smoothstep(altitude, 0.6, 1.2);
 }
 
-type CountryRegion = Country & { key: string };
+type CountryRegion = Country & { key: string; farOnly: boolean };
 type ProvinceRegion = Province & { key: string };
+interface Land {
+  countries: LandMesh<CountryRegion>;
+  provinces: LandMesh<ProvinceRegion>;
+}
+const countryRegion = (c: Country): CountryRegion => ({ ...c, key: c.iso, farOnly: hasProvinces(c.iso) });
+const provinceRegion = (p: Province): ProvinceRegion => ({ ...p, key: p.id });
+/** Province borders are drawn softer than country borders. */
+const PROVINCE_BORDER = '#6b779c';
 
 /** How often the day/night line moves to the current time. */
 const SUN_UPDATE_MS = 60_000;
@@ -250,8 +259,13 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
   useEffect(() => refreshHoverRef.current(), [tooltip]);
 
   // Countries, and the provinces of USA/Canada/China, each as one merged mesh (see lib/landMesh.ts).
-  const landRef = useRef<{ countries: LandMesh<CountryRegion>; provinces: LandMesh<ProvinceRegion> } | null>(null);
+  const landRef = useRef<Land | null>(null);
   const [landReady, setLandReady] = useState(false);
+  // Topography: unlocked regions again, as finer meshes with mountains, standing in for the flat ones.
+  const reliefRef = useRef<Land | null>(null);
+  /** Changes whenever reliefRef does, so colours and heights are applied to the new meshes. */
+  const [reliefVersion, setReliefVersion] = useState(0);
+  const [heightAt, setHeightAt] = useState<HeightAt | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -262,23 +276,77 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       // With Map Color on, a hovered country goes paler (the cream alone hardly shows on yellow land).
       mesh.setColor(key, top, open ? COLORS.unlockedSide : COLORS.lockedSide, open ? (hover ? 0.5 : 1) : 0);
     };
-    for (const c of COUNTRIES) paint(land.countries, c.iso, shownCountry(c.iso), hovered === `c:${c.iso}`);
-    for (const p of PROVINCES) paint(land.provinces, p.id, shownProvince(p.id), hovered === `p:${p.id}`);
-  }, [landReady, shownCountry, shownProvince, hovered]);
+    for (const { countries, provinces } of reliefRef.current ? [land, reliefRef.current] : [land]) {
+      for (const c of COUNTRIES) paint(countries, c.iso, shownCountry(c.iso), hovered === `c:${c.iso}`);
+      for (const p of PROVINCES) paint(provinces, p.id, shownProvince(p.id), hovered === `p:${p.id}`);
+    }
+  }, [landReady, reliefVersion, shownCountry, shownProvince, hovered]);
 
   useEffect(() => showMapColor(filters.mapColor), [filters.mapColor]);
+
+  useEffect(() => {
+    showReliefShade(filters.topography);
+    if (!filters.topography) return setHeightAt(null);
+    let current = true;
+    loadHeights()
+      .then((h) => current && setHeightAt(() => h))
+      .catch(() => {}); // the land just stays flat
+    return () => {
+      current = false;
+    };
+  }, [filters.topography]);
+
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!globe || !landReady || !heightAt) return;
+    let cancelled = false;
+    let relief: Land | null = null;
+    const build = async () => {
+      const stop = () => cancelled;
+      const countries = await buildLandMeshGently(stop, COUNTRIES.filter((c) => shownCountry(c.iso)).map(countryRegion), COUNTRY_ALT, undefined, heightAt);
+      const provinces = await buildLandMeshGently(stop, PROVINCES.filter((p) => shownProvince(p.id)).map(provinceRegion), PROVINCE_ALT, PROVINCE_BORDER, heightAt);
+      if (cancelled || !countries || !provinces) {
+        countries?.dispose();
+        provinces?.dispose();
+        return;
+      }
+      relief = { countries, provinces };
+      provinces.object.visible = zoomedInRef.current;
+      globe.scene().add(countries.object, provinces.object);
+      reliefRef.current = relief;
+      setReliefVersion((v) => v + 1);
+    };
+    build();
+    return () => {
+      cancelled = true;
+      if (!relief) return;
+      globe.scene().remove(relief.countries.object, relief.provinces.object);
+      relief.countries.dispose();
+      relief.provinces.dispose();
+      reliefRef.current = null;
+      setReliefVersion((v) => v + 1);
+    };
+  }, [landReady, heightAt, shownCountry, shownProvince]);
 
   // Raise unlocked land; sink province countries' own shape while provinces show.
   const applyLifts = useCallback(() => {
     const land = landRef.current;
     if (!land) return;
     const zoomedIn = zoomedInRef.current;
-    const countryLift = (iso: string) => (zoomedIn && hasProvinces(iso) ? SUNK_LIFT : shownCountry(iso) ? UNLOCKED_LIFT : 0);
-    for (const c of COUNTRIES) land.countries.setLift(c.iso, countryLift(c.iso));
-    for (const p of PROVINCES) land.provinces.setLift(p.id, shownProvince(p.id) ? UNLOCKED_LIFT : 0);
+    const relief = reliefRef.current;
+    const unlockedLift = relief ? SUNK_LIFT : UNLOCKED_LIFT; // the relief meshes stand in for the flat ones
+    const hidden = (iso: string) => zoomedIn && hasProvinces(iso);
+    for (const c of COUNTRIES) {
+      land.countries.setLift(c.iso, hidden(c.iso) ? SUNK_LIFT : shownCountry(c.iso) ? unlockedLift : 0);
+      relief?.countries.setLift(c.iso, hidden(c.iso) ? SUNK_LIFT : UNLOCKED_LIFT);
+    }
+    for (const p of PROVINCES) {
+      land.provinces.setLift(p.id, shownProvince(p.id) ? unlockedLift : 0);
+      relief?.provinces.setLift(p.id, UNLOCKED_LIFT);
+    }
   }, [shownCountry, shownProvince]);
   applyLiftsRef.current = applyLifts;
-  useEffect(applyLifts, [applyLifts, landReady]);
+  useEffect(applyLifts, [applyLifts, landReady, reliefVersion]);
 
   // Filter: hide border lines between two locked places. Unlocked land keeps its own outline,
   // which also draws the edges it shares with locked neighbours.
@@ -297,6 +365,36 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     const province = zoomedInRef.current && hasProvinces(country.iso) ? land.provinces.regionAt(lat, lng) : null;
     return { country, province };
   }, []);
+
+  /**
+   * What's on screen at a point. Follows the line of sight down onto the raised, mountainous land first:
+   * in the tilted close-up view, the sea-level spot behind it can be a different country.
+   */
+  const heightAtRef = useRef(heightAt);
+  heightAtRef.current = heightAt;
+  const shownRef = useRef({ shownCountry, shownProvince });
+  shownRef.current = { shownCountry, shownProvince };
+  const targetOnScreen = useCallback((clientX: number, clientY: number): GlobeTarget | null => {
+    const globe = globeRef.current;
+    if (!globe) return null;
+    const box = globe.renderer().domElement.getBoundingClientRect();
+    const x = clientX - box.left, y = clientY - box.top;
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2((x / box.width) * 2 - 1, 1 - (y / box.height) * 2), globe.camera());
+    const ground = COUNTRY_ALT + UNLOCKED_LIFT;
+    const sphere = new THREE.Sphere();
+    const hit = new THREE.Vector3();
+    for (let alt = ground + (heightAtRef.current ? MAX_HEIGHT : 0); alt >= ground; alt -= 0.001) {
+      sphere.radius = R * (1 + alt);
+      if (!ray.ray.intersectSphere(sphere, hit)) continue;
+      const { lat, lng } = globe.toGeoCoords(hit);
+      if (alt - 0.001 >= ground + (heightAtRef.current?.(lat, lng) ?? 0)) continue;
+      const t = targetAt(lat, lng);
+      if (t && (t.province ? shownRef.current.shownProvince(t.province.id) : shownRef.current.shownCountry(t.country.iso))) return t;
+    }
+    const at = globe.toGlobeCoords(x, y);
+    return at ? targetAt(at.lat, at.lng) : null;
+  }, [targetAt]);
 
   const globeMaterial = useMemo(
     () => new THREE.MeshToonMaterial({ color: COLORS.ocean, emissive: '#3fa9e0', emissiveIntensity: 0.18 }),
@@ -346,7 +444,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     const zoomedIn = pov.altitude < PROVINCE_ALTITUDE;
     if (zoomedIn !== zoomedInRef.current) {
       zoomedInRef.current = zoomedIn;
-      if (landRef.current) landRef.current.provinces.object.visible = zoomedIn;
+      for (const l of [landRef.current, reliefRef.current]) if (l) l.provinces.object.visible = zoomedIn;
       applyLiftsRef.current();
       refreshHoverRef.current(); // the pointer may now be over a province instead of its country
     }
@@ -382,9 +480,8 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     controls.maxDistance = R * 5;
     controls.addEventListener('start', pauseSpin);
 
-    const countries = buildLandMesh(COUNTRIES.map((c) => ({ ...c, key: c.iso })), COUNTRY_ALT);
-    // Province borders are drawn softer than country borders.
-    const provinces = buildLandMesh(PROVINCES.map((p) => ({ ...p, key: p.id })), PROVINCE_ALT, '#6b779c');
+    const countries = buildLandMesh(COUNTRIES.map(countryRegion), COUNTRY_ALT);
+    const provinces = buildLandMesh(PROVINCES.map(provinceRegion), PROVINCE_ALT, PROVINCE_BORDER);
     provinces.object.visible = false; // shown by handleZoom once zoomed in
     globe.scene().add(countries.object, provinces.object);
     landRef.current = { countries, provinces };
@@ -448,8 +545,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     const refresh = () => {
       const e = pointer;
       if (!e) return;
-      const at = globe.toGlobeCoords(e.offsetX, e.offsetY);
-      const t = at ? targetAt(at.lat, at.lng) : null;
+      const t = targetOnScreen(e.clientX, e.clientY);
       const key = t ? (t.province ? `p:${t.province.id}` : `c:${t.country.iso}`) : null;
       if (key !== last) {
         last = key;
@@ -482,7 +578,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       canvas.removeEventListener('pointermove', onMove);
       canvas.removeEventListener('pointerleave', onLeave);
     };
-  }, [landReady, pauseSpin, targetAt]);
+  }, [landReady, pauseSpin, targetOnScreen]);
 
   useEffect(
     () => () => {
@@ -563,13 +659,21 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
   useEffect(() => {
     const globe = globeRef.current;
     if (!globe || !landReady) return;
-    const stems = buildStems(markers.filter((m) => m.kind === 'bubble'));
+    const stems = buildStems(markers.filter((m) => m.kind === 'bubble'), heightAt);
     globe.scene().add(stems);
     return () => {
       globe.scene().remove(stems);
       stems.dispose();
     };
-  }, [markers, landReady]);
+  }, [markers, landReady, heightAt]);
+
+  const markerAltitude = useCallback(
+    (d: object) => {
+      const m = d as Marker;
+      return (m.kind === 'bubble' ? STEM_ALT : SYMBOL_ALT) + (heightAt?.(m.lat, m.lng) ?? 0);
+    },
+    [heightAt],
+  );
 
   // Stable so globe.gl doesn't rebuild every marker on each hover re-render.
   const buildMarker = useCallback(
@@ -621,8 +725,8 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
           atmosphereAltitude={0.22}
           onGlobeReady={handleReady}
           showPointerCursor={false}
-          onGlobeClick={({ lat, lng }, event) => {
-            const t = targetAt(lat, lng);
+          onGlobeClick={(_, event) => {
+            const t = targetOnScreen(event.clientX, event.clientY);
             if (!t) return;
             const open = t.province ? unlockedProvinces.has(t.province.id) : unlockedCountries.has(t.country.iso);
             if (open) flyTo(t);

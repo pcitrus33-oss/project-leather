@@ -34,12 +34,13 @@ const DARKNESS_NEAR = 0.3;
 
 /**
  * A see-through shell just above the (raised) land that darkens the night side with a soft twilight edge.
- * It only shades (no lighting of its own) and draws after everything below it.
+ * Mountains may stick out of it. It only shades (no lighting of its own) and draws after everything below it.
  */
 export function buildNightShade() {
   const material = new THREE.ShaderMaterial({
     transparent: true,
     depthWrite: false,
+    depthTest: false, // mountains rise through the shell and still have to be shaded
     uniforms: {
       sunDir: { value: sunDirection() },
       darkness: { value: DARKNESS_FAR },
