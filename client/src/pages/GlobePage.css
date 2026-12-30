@@ -33,40 +33,28 @@
   pointer-events: auto;
 }
 
+/* Space fades in along the top edge, so the title stays readable when the globe is zoomed in behind it */
+.globe-header::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -50px;
+  background: linear-gradient(rgba(11, 12, 17, 0.85), rgba(11, 12, 17, 0.6) 45%, transparent);
+  pointer-events: none;
+}
+
+/* The front page's title, smaller and in white */
 .globe-logo {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  font-size: clamp(1.8rem, 4vw, 2.6rem);
-  font-weight: 600;
   padding: 0;
   border: none;
   background: none;
+  font-size: clamp(1.4rem, 3vw, 2.1rem);
+  font-weight: 300;
+  letter-spacing: 0.16em;
   line-height: 1.5;
-  cursor: pointer;
   color: white;
-  text-shadow: 3px 3px 0 var(--pink-dark);
+  cursor: pointer;
 }
-.globe-logo-icon {
-  display: inline-flex;
-  width: 1.6em;
-  animation: fly 3.2s ease-in-out infinite;
-}
-.globe-logo-icon svg {
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(2px 3px 0 rgba(43, 58, 103, 0.15));
-}
-@keyframes fly {
-  0%,
-  100% {
-    transform: translateY(0) rotate(-4deg);
-  }
-  50% {
-    transform: translateY(-6px) rotate(2deg);
-  }
-}
-
 
 .globe-hint {
   z-index: 5;

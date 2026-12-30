@@ -4,7 +4,6 @@ import { AnimatePresence, motion, useTransform, type MotionValue } from 'motion/
 import Globe, { type GlobeTarget } from '../components/Globe';
 import { api, type GlobeView, type UnlockedCountry } from '../lib/api';
 import Flag from '../components/Flag';
-import PlaneIcon from '../components/PlaneIcon';
 import SideDock from '../components/SideDock';
 import CountriesSheet from '../components/CountriesSheet';
 import { DEV, useRevealAll } from '../lib/devMode';
@@ -85,9 +84,6 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
       >
         <button className="title globe-logo" onClick={onFront} title="Back up to the front page">
           Project Leather
-          <span className="globe-logo-icon">
-            <PlaneIcon />
-          </span>
         </button>
       </motion.header>
 
