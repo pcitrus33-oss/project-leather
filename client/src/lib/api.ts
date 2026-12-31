@@ -49,15 +49,17 @@ export interface UnlockedProvince {
   unplacedCount: number;
   unplacedLatestAt: string | null;
   unlockedAt: string;
-  coverUrl: string;
+  /** Null when it has no photos. */
+  coverUrl: string | null;
 }
 
 export interface UnlockedCountry {
   iso: string;
   count: number;
   unlockedAt: string;
-  coverId: string;
-  coverUrl: string;
+  /** Null when it has no photos. */
+  coverId: string | null;
+  coverUrl: string | null;
   /** Photos with neither a place nor a province; shown as one bubble at the country's centre. */
   unplacedCount: number;
   unplacedLatestAt: string | null;
@@ -68,6 +70,7 @@ export interface UnlockedCountry {
 export interface CountryPhotos {
   iso: string;
   province: string | null;
+  unlocked: boolean;
   coverId: string | null;
   theme: ThemeId;
   photos: Photo[];
@@ -143,7 +146,14 @@ export const api = {
   saveSettings: (settings: Partial<Settings>) => request<Settings>('/api/settings', json('PUT', settings)),
 
   deletePhoto: (id: string) =>
-    request<{ relocked: boolean; provinceRelocked: boolean }>(`/api/photos/${id}`, { method: 'DELETE' }),
+    request<{ ok: true }>(`/api/photos/${id}`, { method: 'DELETE' }),
+
+  /** Unlocks a country or province without photos. */
+  unlock: (iso: string, province?: string | null) => request<UploadResult>(`/api/countries/${iso}/unlock`, json('POST', { province })),
+
+  /** Locks a country or province that has no photos; `countryLocked` when the country went too. */
+  lock: (iso: string, province?: string | null) =>
+    request<{ countryLocked: boolean }>(`/api/countries/${iso}/lock`, json('POST', { province })),
 
   /** Developer sandbox only (the real server has no /api/dev). */
   dev: {

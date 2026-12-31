@@ -49,6 +49,7 @@ export default function CountryPage() {
   const [provinces, setProvinces] = useState<UnlockedProvince[]>([]);
   const [coverId, setCoverId] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeId>('classic');
+  const [unlocked, setUnlocked] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lightboxIndex, setLightboxIndex] = useState(-1);
@@ -59,7 +60,7 @@ export default function CountryPage() {
   const [locatingId, setLocatingId] = useState<string | null>(null);
   const [visited, setVisited] = useState<string[]>([]);
 
-  // A country with overseas territories links to the ones that have photos.
+  // A country with overseas territories links to the unlocked ones.
   useEffect(() => {
     if (territories.length) api.countries().then((list) => setVisited(list.map((u) => u.iso)), () => {});
   }, [territories]);
@@ -72,6 +73,7 @@ export default function CountryPage() {
       .then((d) => {
         setPhotos(d.photos);
         setProvinces(d.provinces);
+        setUnlocked(d.unlocked);
         setCoverId(d.coverId);
         setTheme(d.theme);
         setError(null);
@@ -90,8 +92,8 @@ export default function CountryPage() {
   // The globe falls back to the first photo when no cover has been picked.
   const effectiveCover = coverId ?? photos[0]?.id ?? null;
   const unlockedIsos = useMemo(
-    () => new Set((photos.length || provinces.length) && country ? [country.iso] : []),
-    [photos, provinces, country],
+    () => new Set(unlocked && country ? [country.iso] : []),
+    [unlocked, country],
   );
   const unlockedProvinces = useMemo(() => new Set(provinces.map((p) => p.id)), [provinces]);
 
@@ -158,11 +160,7 @@ export default function CountryPage() {
     if (!confirm('Delete this photo for good? This removes the file too.')) return;
     setBusyId(photo.id);
     try {
-      const { relocked, provinceRelocked } = await api.deletePhoto(photo.id);
-      if (relocked || provinceRelocked) {
-        navigate(relocked ? '/globe' : `/country/${iso}`, { replace: true });
-        return;
-      }
+      await api.deletePhoto(photo.id);
       setPhotos((prev) => prev.filter((p) => p.id !== photo.id));
       setLightboxIndex((i) => Math.min(i, photos.length - 2));
       if (coverId === photo.id) setCoverId(null);
@@ -170,6 +168,9 @@ export default function CountryPage() {
         d && {
           ...d,
           photos: d.photos.filter((p) => p.id !== photo.id),
+          // Nothing left to save for it
+          captions: Object.fromEntries(Object.entries(d.captions).filter(([id]) => id !== photo.id)),
+          locations: Object.fromEntries(Object.entries(d.locations).filter(([id]) => id !== photo.id)),
           coverId: d.coverId === photo.id ? null : d.coverId,
         },
       );
@@ -177,6 +178,19 @@ export default function CountryPage() {
       alert(`Couldn't delete: ${(e as Error).message}`);
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const lockPlace = async () => {
+    if (!country) return;
+    setSaving(true);
+    try {
+      const { countryLocked } = await api.lock(country.iso, scopeId);
+      navigate(countryLocked ? '/globe' : `/country/${iso}`, { replace: true });
+    } catch (e) {
+      alert(`Couldn't lock it: ${(e as Error).message}`);
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -191,7 +205,7 @@ export default function CountryPage() {
     if (result.newlyUnlocked) celebrate();
     // From the catalogue, go and see the province the photos went into.
     if (catalogue && uploadedTo) navigate(`/country/${iso}/${uploadedTo}`);
-    else setPhotos(result.photos);
+    else load();
   };
 
   if (!country || !validProvince) {
@@ -276,11 +290,15 @@ export default function CountryPage() {
             <button className="btn" onClick={cancelEditing} disabled={saving}>
               Cancel
             </button>
+            <button className="btn" onClick={lockPlace} disabled={saving || photos.length > 0}>
+              Lock {province ? provinceWord(iso) : 'country'}
+            </button>
+            {photos.length > 0 && <small className="lock-hint">Delete its photos first to lock it.</small>}
           </>
         ) : (
           <>
             {!catalogue && photos.length > 0 && <ThemePicker value={theme} onChange={changeTheme} />}
-            {!catalogue && photos.length > 0 && (
+            {!catalogue && unlocked && (
               <button className="btn" onClick={startEditing}>
                 {photos.length > 1 ? 'Edit layout' : 'Edit'}
               </button>
@@ -295,7 +313,7 @@ export default function CountryPage() {
         )}
       </SideDock>
 
-      {draft && (
+      {draft && photos.length > 0 && (
         <div className="edit-banner">
           Drag photos to rearrange · ★ picks the globe cover · type a title · add a place. Press <b>Save</b> on the right when you’re done.
         </div>
@@ -304,7 +322,9 @@ export default function CountryPage() {
       <main className="country-main">
         {error && <div className="country-error">{error}</div>}
 
-        {!loading && !error && photos.length === 0 && (
+        {!loading && !error && unlocked && !catalogue && photos.length === 0 && <p className="country-shy">Too shy to post~</p>}
+
+        {!loading && !error && !unlocked && (
           <div className="country-empty">
             <h2 className="title">{place!.name} is still locked</h2>
             <p>

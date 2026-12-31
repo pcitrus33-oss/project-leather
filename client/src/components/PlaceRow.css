@@ -14,7 +14,8 @@
 li:first-child > .place-row {
   border-top: 1px solid var(--line);
 }
-.place-row img {
+.place-row img,
+.place-row-blank {
   flex: none;
   width: 168px;
   height: 112px;
@@ -60,7 +61,8 @@ li:first-child > .place-row {
   .place-row {
     gap: 16px;
   }
-  .place-row img {
+  .place-row img,
+  .place-row-blank {
     width: 96px;
     height: 72px;
   }

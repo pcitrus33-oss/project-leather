@@ -89,15 +89,15 @@ function provincesOf(iso: string) {
   const rows = db
     .prepare(
       `SELECT v.id, v.cover_photo_id, v.unlocked_at, COUNT(p.id) AS count,
-              SUM(p.lat IS NULL) AS unplaced,
+              COALESCE(SUM(p.id IS NOT NULL AND p.lat IS NULL), 0) AS unplaced,
               MAX(CASE WHEN p.lat IS NULL THEN p.created_at END) AS unplaced_at,
               (SELECT id FROM photos f WHERE f.province = v.id ORDER BY sort_order, created_at LIMIT 1) AS first_id
-       FROM provinces v JOIN photos p ON p.province = v.id
+       FROM provinces v LEFT JOIN photos p ON p.province = v.id
        WHERE v.iso = ?
        GROUP BY v.id
        ORDER BY v.unlocked_at`,
     )
-    .all(iso) as { id: string; cover_photo_id: string | null; unlocked_at: string; count: number; unplaced: number; unplaced_at: string | null; first_id: string }[];
+    .all(iso) as { id: string; cover_photo_id: string | null; unlocked_at: string; count: number; unplaced: number; unplaced_at: string | null; first_id: string | null }[];
   return rows.map((r) => {
     const coverId = r.cover_photo_id ?? r.first_id;
     return {
@@ -107,7 +107,7 @@ function provincesOf(iso: string) {
       /** Newest upload among the unplaced photos (for choosing which globe bubbles to show). */
       unplacedLatestAt: r.unplaced_at,
       unlockedAt: r.unlocked_at,
-      coverUrl: `/uploads/thumb/${coverId}.jpg`,
+      coverUrl: coverId && `/uploads/thumb/${coverId}.jpg`,
     };
   });
 }
@@ -122,16 +122,15 @@ function unlock({ iso, province }: Scope, now: string) {
   return prov.changes > 0;
 }
 
-/** Deletes province/country rows that no longer have photos (re-locking them). */
-function relockEmpty(iso: string, province: string | null) {
-  let provinceRelocked = false;
+/** Locks a country or province that has no photos; a country goes with its last province. Returns whether the country was locked. */
+function lock({ iso, province }: Scope) {
+  if (photosFor({ iso, province }).length > 0) throw new BadRequest('Delete its photos before locking it');
   if (province) {
-    const { n } = db.prepare('SELECT COUNT(*) AS n FROM photos WHERE province = ?').get(province) as { n: number };
-    if (n === 0) provinceRelocked = db.prepare('DELETE FROM provinces WHERE id = ?').run(province).changes > 0;
+    db.prepare('DELETE FROM provinces WHERE id = ?').run(province);
+    if (db.prepare('SELECT 1 FROM provinces WHERE iso = ?').get(iso)) return false;
   }
-  const { n } = db.prepare('SELECT COUNT(*) AS n FROM photos WHERE iso = ?').get(iso) as { n: number };
-  const relocked = n === 0 && db.prepare('DELETE FROM countries WHERE iso = ?').run(iso).changes > 0;
-  return { relocked, provinceRelocked };
+  db.prepare('DELETE FROM provinces WHERE iso = ?').run(iso);
+  return db.prepare('DELETE FROM countries WHERE iso = ?').run(iso).changes > 0;
 }
 
 /** The front page's gallery: photos picked from any country, in their own order. */
@@ -198,10 +197,10 @@ api.get('/countries', (_req, res) => {
   const rows = db
     .prepare(
       `SELECT c.iso, c.cover_photo_id, c.unlocked_at, COUNT(p.id) AS count,
-              SUM(p.lat IS NULL AND p.province IS NULL) AS unplaced,
+              COALESCE(SUM(p.id IS NOT NULL AND p.lat IS NULL AND p.province IS NULL), 0) AS unplaced,
               MAX(CASE WHEN p.lat IS NULL AND p.province IS NULL THEN p.created_at END) AS unplaced_at,
               (SELECT id FROM photos f WHERE f.iso = c.iso ORDER BY sort_order, created_at LIMIT 1) AS first_id
-       FROM countries c JOIN photos p ON p.iso = c.iso
+       FROM countries c LEFT JOIN photos p ON p.iso = c.iso
        GROUP BY c.iso
        ORDER BY c.unlocked_at`,
     )
@@ -212,7 +211,7 @@ api.get('/countries', (_req, res) => {
     count: number;
     unplaced: number;
     unplaced_at: string | null;
-    first_id: string;
+    first_id: string | null;
   }[];
 
   const placed = db
@@ -270,7 +269,7 @@ api.get('/countries', (_req, res) => {
         count: r.count,
         unlockedAt: r.unlocked_at,
         coverId,
-        coverUrl: `/uploads/thumb/${coverId}.jpg`,
+        coverUrl: coverId && `/uploads/thumb/${coverId}.jpg`,
         unplacedCount: r.unplaced,
         unplacedLatestAt: r.unplaced_at,
         pins: pinList.filter((p) => p.iso === r.iso).map(({ iso: _iso, ...pin }) => pin),
@@ -287,6 +286,8 @@ api.get('/countries/:iso/photos', validIso, (req, res) => {
   res.json({
     iso: scope.iso,
     province: scope.province,
+    /** Unlocked places can have no photos. */
+    unlocked: !!row,
     coverId: row?.cover_photo_id ?? null,
     // Locked countries/provinces report the theme they would get if unlocked now.
     theme: row?.theme ?? defaultTheme(),
@@ -319,6 +320,20 @@ api.post('/countries/:iso/photos', validIso, upload.array('photos'), async (req,
     return;
   }
   res.status(201).json({ newlyUnlocked: result.newlyUnlocked, failed: result.failed, photos: photosFor(scope) });
+});
+
+/** Unlocks a country or province without any photos. */
+api.post('/countries/:iso/unlock', validIso, (req, res) => {
+  const scope = scopeOf(req);
+  if (PROVINCE_COUNTRIES.has(scope.iso) && !scope.province) throw new BadRequest('Choose a province or state to unlock');
+  const newlyUnlocked = transaction(() => unlock(scope, new Date().toISOString()));
+  res.status(201).json({ newlyUnlocked, failed: [], photos: photosFor(scope) });
+});
+
+/** Locks a country or province again, once it has no photos. */
+api.post('/countries/:iso/lock', validIso, (req, res) => {
+  const scope = scopeOf(req);
+  res.json({ countryLocked: transaction(() => lock(scope)) });
 });
 
 /** Rearranges the photos of a country or province: ids must list every photo in that scope once. */
@@ -418,7 +433,7 @@ api.patch('/photos/:id', (req, res) => {
   if (inGallery !== undefined && typeof inGallery !== 'boolean') throw new BadRequest('inGallery must be true or false');
   if (caption === undefined && story === undefined && location === undefined && province === undefined && inGallery === undefined) throw new BadRequest('Nothing to update');
 
-  const moved = transaction(() => {
+  transaction(() => {
     if (typeof caption === 'string') db.prepare('UPDATE photos SET caption = ? WHERE id = ?').run(caption.trim(), id);
     if (typeof story === 'string') db.prepare('UPDATE photos SET story = ? WHERE id = ?').run(story.trim(), id);
     if (location !== undefined) {
@@ -428,13 +443,12 @@ api.patch('/photos/:id', (req, res) => {
     }
     if (inGallery === false) db.prepare('UPDATE photos SET gallery_order = NULL WHERE id = ?').run(id);
     if (inGallery && row.gallery_order == null) db.prepare('UPDATE photos SET gallery_order = ? WHERE id = ?').run(nextGalleryOrder(), id);
-    if (province === undefined || province === row.province) return null;
+    if (province === undefined || province === row.province) return;
     unlock({ iso: row.iso, province: String(province) }, new Date().toISOString());
     db.prepare('UPDATE photos SET province = ? WHERE id = ?').run(String(province), id);
     if (row.province) db.prepare('UPDATE provinces SET cover_photo_id = NULL WHERE id = ? AND cover_photo_id = ?').run(row.province, id);
-    return relockEmpty(row.iso, row.province);
   });
-  res.json({ ok: true, ...moved });
+  res.json({ ok: true });
 });
 
 // OpenStreetMap's search allows about 1 request per second and asks apps to identify themselves.
@@ -491,14 +505,14 @@ api.delete('/photos/:id', async (req, res) => {
     res.status(404).json({ error: 'Photo not found' });
     return;
   }
-  const result = transaction(() => {
+  // Its country stays unlocked, even without photos, until the user locks it.
+  transaction(() => {
     db.prepare('DELETE FROM photos WHERE id = ?').run(row.id);
     db.prepare('UPDATE countries SET cover_photo_id = NULL WHERE iso = ? AND cover_photo_id = ?').run(row.iso, row.id);
     if (row.province) db.prepare('UPDATE provinces SET cover_photo_id = NULL WHERE id = ? AND cover_photo_id = ?').run(row.province, row.id);
-    return relockEmpty(row.iso, row.province);
   });
   await deleteImageFiles(row.id, row.original_ext);
-  res.json(result);
+  res.json({ ok: true });
 });
 
 /** Bad input from any route above becomes a 400 with its message. */

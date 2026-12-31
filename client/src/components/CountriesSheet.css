@@ -104,7 +104,7 @@
   border: none;
   text-align: center;
 }
-.countries-sheet .place-row img {
+.countries-sheet .place-row :is(img, .place-row-blank) {
   width: auto;
   max-width: 100%;
   height: 30cqh;

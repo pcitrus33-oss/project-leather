@@ -43,6 +43,7 @@ export default function UnlockModal({
   const [files, setFiles] = useState<Picked[]>([]);
   const [dragging, setDragging] = useState(false);
   const [progress, setProgress] = useState<number | null>(null);
+  const [unlocking, setUnlocking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [location, setLocation] = useState<Location | null>(null);
   const [searchingPlace, setSearchingPlace] = useState(false);
@@ -118,6 +119,19 @@ export default function UnlockModal({
       setError((e as Error).message);
     } finally {
       setProgress(null);
+    }
+  };
+
+  const unlockEmpty = async () => {
+    if (!country) return;
+    setError(null);
+    setUnlocking(true);
+    try {
+      onUploaded(country.iso, await api.unlock(country.iso, prov?.id), prov?.id ?? null);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setUnlocking(false);
     }
   };
 
@@ -258,6 +272,12 @@ export default function UnlockModal({
                   </div>
                   <small>JPG, PNG, WebP… as many as you like</small>
                 </div>
+
+                {!alreadyUnlocked && files.length === 0 && (
+                  <button className="btn unlock-empty" onClick={unlockEmpty} disabled={unlocking}>
+                    Unlock without photos
+                  </button>
+                )}
 
                 {files.length > 0 && <p className="preview-hint">Press ☆ on your best photos to show them on the front page too.</p>}
                 {files.length > 0 && (

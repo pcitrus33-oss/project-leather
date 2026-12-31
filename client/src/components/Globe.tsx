@@ -703,7 +703,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
             lng: province.lng,
             target: { country, province },
             count: p.unplacedCount,
-            thumbUrl: p.coverUrl,
+            thumbUrl: p.coverUrl!,
             label: `${province.name}, ${country.name}`,
             latestAt: p.unplacedLatestAt ?? '',
           });
@@ -716,7 +716,7 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
           lng: country.lng,
           target: { country, province: null },
           count: u.unplacedCount,
-          thumbUrl: u.coverUrl,
+          thumbUrl: u.coverUrl!,
           label: country.name,
           latestAt: u.unplacedLatestAt ?? '',
         });

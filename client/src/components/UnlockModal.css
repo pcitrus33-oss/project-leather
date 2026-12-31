@@ -116,6 +116,10 @@
   font-weight: 200;
 }
 
+.unlock-empty {
+  align-self: center;
+}
+
 .preview-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
