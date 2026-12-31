@@ -131,7 +131,8 @@
       view-timeline: --gallery;
     }
     .front-tuck {
-      animation: front-hang linear both, front-fade ease-in-out both;
+      /* 1ms is stretched to the scroll range; left out, the build writes 0s, which breaks it */
+      animation: front-hang 1ms linear both, front-fade 1ms ease-in-out both;
       animation-timeline: --gallery;
       /* The hero is 82vh tall, so the gallery's top starts out at 18vh */
       animation-range: cover 18vh cover 100vh, cover 50vh cover 82vh;
