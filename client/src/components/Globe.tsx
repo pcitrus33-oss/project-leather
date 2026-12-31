@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MotionValue } from 'motion/react';
 import GlobeGL, { type GlobeMethods } from 'react-globe.gl';
 import * as THREE from 'three';
+import { geoArea } from 'd3-geo';
 import { COUNTRIES, flagHtml, getCountry, type Country } from '../lib/countries';
 import { PROVINCES, getProvince, hasProvinces, type Province } from '../lib/provinces';
 import cities from '../data/cities.json';
@@ -34,6 +35,9 @@ interface Props {
   /** How far the globe has risen into place: 0 = out of sight below the screen, 1 = there. */
   progress: MotionValue<number>;
   /** An unlocked country/province (or a photo bubble) was clicked; the camera has already flown there. */
+  /** A place to turn to and zoom in on (just unlocked); `onShown` is called as the flight starts. */
+  show?: GlobeTarget | null;
+  onShown?: () => void;
   onOpen: (iso: string, province: string | null) => void;
   /** A locked country/province was clicked at screen position x/y. */
   onLockedClick: (target: GlobeTarget, x: number, y: number) => void;
@@ -148,6 +152,10 @@ const WHEEL_PAUSE_MS = 180;
 const WHEEL_REACH = 1.12;
 
 const FLY_MS = 900;
+/** The slower flight to a newly unlocked place. */
+const SHOW_MS = 2000;
+/** How close to fly so a place fills about half the screen's height, whatever its size. */
+const altitudeFor = (place: Country | Province) => THREE.MathUtils.clamp(4.3 * Math.sqrt(geoArea(place.feature) / Math.PI), 0.4, 1.4);
 const AUTO_SPIN_RESUME_MS = 6000;
 
 // Remembered across page visits (and reloads) so "back to globe" returns to the same view.
@@ -213,7 +221,7 @@ const PROVINCE_BORDER = '#6b779c';
 /** How often the day/night line moves to the current time. */
 const SUN_UPDATE_MS = 60_000;
 
-export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, progress, onOpen, onLockedClick }: Props) {
+export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, progress, show = null, onShown, onOpen, onLockedClick }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   /** "c:ISO" or "p:PROVINCE" under the pointer. */
@@ -444,6 +452,24 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     }, AUTO_SPIN_RESUME_MS);
   }, []);
 
+  // A newly unlocked place: turn to it and zoom in, then stay there.
+  const onShownRef = useRef(onShown);
+  onShownRef.current = onShown;
+  useEffect(() => {
+    const globe = globeRef.current;
+    if (!show || !globe || !landReady || flyingRef.current) return;
+    const place = show.province ?? show.country;
+    const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SHOW_MS;
+    flyingRef.current = true;
+    globe.controls().autoRotate = false;
+    globe.pointOfView({ lat: place.lat, lng: place.lng, altitude: altitudeFor(place) }, ms);
+    window.setTimeout(() => {
+      flyingRef.current = false;
+      pauseSpin(); // the spin picks up again after a while, as after any touch
+    }, ms);
+    onShownRef.current?.();
+  }, [show, landReady, pauseSpin]);
+
   // Zoom-dependent display, toggled directly (no React re-render of the globe).
   const wrapperRef = useRef<HTMLDivElement>(null);
   const handleZoom = useCallback((pov: { altitude: number }) => {
@@ -655,11 +681,12 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     };
   }, [landReady, pauseSpin, targetOnScreen]);
 
-  useEffect(
+  // On leaving: a layout effect, because by the time ordinary effects clean up the globe is already gone.
+  useLayoutEffect(
     () => () => {
       window.clearTimeout(resumeTimer.current);
       const globe = globeRef.current;
-      if (!globe) return;
+      if (!globe || !tiltRef.current) return; // not ready yet: nothing to remember
       if (!flyingRef.current) savePov(currentPov());
       globe.scene().getObjectByName('clouds')?.userData.stop?.();
     },

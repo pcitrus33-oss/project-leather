@@ -21,12 +21,15 @@ interface Props {
   active: boolean;
   /** False at first, so building the globe doesn't hold up the front page. */
   mounted: boolean;
+  /** A newly unlocked place to fly to once the globe is on screen. */
+  show: GlobeTarget | null;
+  onShown: () => void;
   onAdd: (iso?: string, province?: string) => void;
   onFront: () => void;
 }
 
 /** Space and the globe, on a fixed layer behind the front page (see HomePage). */
-export default function GlobePage({ unlocked, loaded, loadError, progress, active, mounted, onAdd, onFront }: Props) {
+export default function GlobePage({ unlocked, loaded, loadError, progress, active, mounted, show, onShown, onAdd, onFront }: Props) {
   const navigate = useNavigate();
   const siteTitle = useSiteTitle();
   const [lockedPopup, setLockedPopup] = useState<{ target: GlobeTarget; x: number; y: number } | null>(null);
@@ -73,6 +76,8 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
           view={view}
           filters={filters}
           progress={progress}
+          show={active ? show : null}
+          onShown={onShown}
           onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
           onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
         />

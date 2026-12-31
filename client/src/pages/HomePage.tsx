@@ -6,6 +6,9 @@ import UnlockModal from '../components/UnlockModal';
 import { api, type Photo, type UnlockedCountry, type UploadResult } from '../lib/api';
 import { celebrate } from '../lib/celebrate';
 import GlobePage from './GlobePage';
+import type { GlobeTarget } from '../components/Globe';
+import { getCountry } from '../lib/countries';
+import { getProvince } from '../lib/provinces';
 import './HomePage.css';
 
 /** How far down the way to the globe (0 to 1) the globe has arrived and can be used. */
@@ -128,10 +131,12 @@ export default function HomePage() {
 
   const glide = useRef<{ stop: () => void } | null>(null);
   const glideTo = useCallback(
-    (top: number) => {
+    (top: () => number) => {
       glide.current?.stop();
-      if (reducedMotion) return window.scrollTo(0, top);
-      glide.current = animate(window.scrollY, top, { duration: GLIDE_S, ease: [0.45, 0, 0.2, 1], onUpdate: (y) => window.scrollTo(0, y) });
+      if (reducedMotion) return window.scrollTo(0, top());
+      const from = window.scrollY;
+      // The end is measured as it goes: the page grows while new gallery photos load.
+      glide.current = animate(0, 1, { duration: GLIDE_S, ease: [0.45, 0, 0.2, 1], onUpdate: (t) => window.scrollTo(0, from + (top() - from) * t) });
     },
     [reducedMotion],
   );
@@ -164,10 +169,15 @@ export default function HomePage() {
   const unlockedProvinces = useMemo(() => new Set(unlocked.flatMap((u) => u.provinces.map((p) => p.id))), [unlocked]);
   const add = useCallback((iso?: string, province?: string) => setModal({ open: true, iso, province }), []);
 
-  const handleUploaded = (_iso: string, result: UploadResult) => {
+  /** Just unlocked: the globe turns to it and zooms in, once it's on screen. */
+  const [show, setShow] = useState<GlobeTarget | null>(null);
+  const handleUploaded = async (iso: string, result: UploadResult, province: string | null) => {
     setModal({ open: false });
-    refresh();
     if (result.newlyUnlocked) celebrate();
+    await refresh();
+    if (!result.newlyUnlocked) return;
+    setShow({ country: getCountry(iso)!, province: getProvince(province) ?? null });
+    if (!onGlobeRef.current) glideTo(globeTop);
   };
 
   return (
@@ -179,8 +189,10 @@ export default function HomePage() {
         progress={smooth}
         active={onGlobe}
         mounted={globeMounted}
+        show={show}
+        onShown={() => setShow(null)}
         onAdd={add}
-        onFront={() => glideTo(0)}
+        onFront={() => glideTo(() => 0)}
       />
       <FrontPage
         sectionRef={frontRef}
@@ -191,7 +203,7 @@ export default function HomePage() {
         onPhotos={setGallery}
         onDeleted={refresh}
         onAdd={() => add()}
-        onGlobe={() => glideTo(globeTop())}
+        onGlobe={() => glideTo(globeTop)}
       />
       <div className="home-descent" />
 
