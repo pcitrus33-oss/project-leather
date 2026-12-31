@@ -185,12 +185,19 @@ textarea {
   }
 }
 
+/* The picture is set inline (lib/countries.ts flagUrl) */
 .flag.fi {
+  display: inline-block;
   width: 1.33em;
   line-height: 1em;
   vertical-align: -0.08em;
-  background-size: cover;
+  background: center / cover no-repeat;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* Gives the empty box its line of height */
+.flag.fi::before {
+  content: '\00a0';
 }
 
 /* ---------- Cartoon look: the globe and its popups ---------- */

@@ -24,9 +24,12 @@ const SPECIAL: Record<string, { iso: string; alpha2?: string }> = {
   'Ashmore and Cartier Is.': { iso: 'X-ASHMORE-AND-CARTIER', alpha2: 'AU' },
 };
 
-/** Flag as an HTML string, for places that need raw HTML (the globe tooltip). Windows can't draw flag emoji, so these are SVGs. */
+/** A flag's picture (from scripts/build-flags.mjs). */
+export const flagUrl = (alpha2: string) => `/flags/${alpha2.toLowerCase()}.webp`;
+
+/** Flag as an HTML string, for places that need raw HTML (the globe tooltip). Windows can't draw flag emoji, so these are pictures. */
 export function flagHtml(c: Country) {
-  return c.alpha2 ? `<span class="fi fi-${c.alpha2.toLowerCase()} flag"></span>` : '<span class="flag">🏳️</span>';
+  return c.alpha2 ? `<span class="fi flag" style="background-image:url(${flagUrl(c.alpha2)})"></span>` : '<span class="flag">🏳️</span>';
 }
 
 function mainLandmass(f: Feature<Polygon | MultiPolygon>): Feature<Polygon> {
