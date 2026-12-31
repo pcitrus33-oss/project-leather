@@ -82,6 +82,7 @@ On this Windows machine, Node may be missing from the Bash tool's PATH. Prefix c
   - **Callbacks:** bubble DOM is built by hand, so callbacks reach it through refs (`openRef`, `flyRef`).
   - **Clicking a country:** clicking an unlocked country or a bubble flies the camera there (`FLY_MS`), then navigates.
   - **Newly unlocked place:** `HomePage` sets `show` after an unlock (gliding down first when on the front page); `Globe` turns to it and zooms in by its size (`altitudeFor`), then calls `onShown`, which clears it.
+  - **Graphics memory:** leaving the globe must release its WebGL context (`forceContextLoss` in the leaving effect); without it every visit leaked one, the browser's graphics crashed and it blocked WebGL for the site. `GlobeBoundary` shows a message if the globe can't start, so the rest of the site keeps working.
   - **Remembered view:** the camera position is kept in a module variable plus `sessionStorage` (`savePov`), so returning to `/` restores the same view. Always save `currentPov()` (the un-tilted view), never the raw `pointOfView()`.
   - **Camera tilt** (`lib/cameraTilt.ts`): straight down when zoomed out, tilting to ~55° from the surface at the closest zoom (`MAX_TILT` 35°, the user's choice).
     - It wraps `controls.update`: undo the tilt, let OrbitControls update, then re-apply it. The controls keep their own un-tilted maths, while rendering, CSS2D markers and picking (`toGlobeCoords`) all see the tilted camera.

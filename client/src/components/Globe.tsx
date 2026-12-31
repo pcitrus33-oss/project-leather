@@ -689,6 +689,8 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       if (!globe || !tiltRef.current) return; // not ready yet: nothing to remember
       if (!flyingRef.current) savePov(currentPov());
       globe.scene().getObjectByName('clouds')?.userData.stop?.();
+      // Browsers keep a removed canvas's graphics memory for a long time; enough visits crashed the graphics.
+      globe.renderer().forceContextLoss();
     },
     [],
   );

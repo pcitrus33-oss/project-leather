@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router';
 import { AnimatePresence, motion, useTransform, type MotionValue } from 'motion/react';
 import Globe, { type GlobeTarget } from '../components/Globe';
 import { api, type GlobeView, type UnlockedCountry } from '../lib/api';
+import GlobeBoundary from '../components/GlobeBoundary';
 import Flag from '../components/Flag';
 import SideDock from '../components/SideDock';
 import CountriesSheet from '../components/CountriesSheet';
@@ -70,17 +71,19 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
     <div className={`globe-page ${active ? 'is-active' : ''}`} onPointerDown={() => setLockedPopup(null)}>
       <motion.div className="globe-space" style={{ opacity: darkness }} />
       {mounted && (
-        <Globe
-          unlocked={unlocked}
-          revealAll={revealAll}
-          view={view}
-          filters={filters}
-          progress={progress}
-          show={active ? show : null}
-          onShown={onShown}
-          onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
-          onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
-        />
+        <GlobeBoundary>
+          <Globe
+            unlocked={unlocked}
+            revealAll={revealAll}
+            view={view}
+            filters={filters}
+            progress={progress}
+            show={active ? show : null}
+            onShown={onShown}
+            onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
+            onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
+          />
+        </GlobeBoundary>
       )}
 
       <motion.header
