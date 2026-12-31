@@ -82,45 +82,49 @@ export default function FrontPage({ sectionRef, unlocked, photos, loaded, active
     <>
       <section ref={sectionRef} className="front">
         <div className={`front-hero ${photos.length ? '' : 'is-alone'}`}>
-          <SiteTitle />
+          <div className="front-tuck">
+            <SiteTitle />
+          </div>
 
-          {loaded && (
-            <motion.div className="front-dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.2 }}>
-              <dl className="front-stats">
-                <div>
-                  <dd>{unlocked.length}</dd>
-                  <dt className="eyebrow">{unlocked.length === 1 ? 'Country' : 'Countries'} visited</dt>
-                </div>
-                <div>
-                  <dd>{photoTotal}</dd>
-                  <dt className="eyebrow">{photoTotal === 1 ? 'Photo' : 'Photos'} uploaded</dt>
-                </div>
-              </dl>
-              {unlocked.length > 0 ? (
-                <ul className="front-flags">
-                  {unlocked.map((u) => {
-                    const country = getCountry(u.iso);
-                    return (
-                      country && (
-                        <li key={u.iso}>
-                          <Link to={`/country/${u.iso}`} state={{ from: 'front' }} title={country.name}>
-                            <Flag country={country} />
-                          </Link>
-                        </li>
-                      )
-                    );
-                  })}
-                </ul>
-              ) : (
-                <button className="btn btn-pink btn-big" onClick={onAdd}>
-                  Unlock your first country
-                </button>
-              )}
-              {photoTotal > 0 && photos.length === 0 && (
-                <p className="front-hint">Your favourite photos can go here. Open any photo and choose “Add to front page” in its menu.</p>
-              )}
-            </motion.div>
-          )}
+          <div className="front-tuck is-dashboard">
+            {loaded && (
+              <motion.div className="front-dashboard" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, delay: 0.2 }}>
+                <dl className="front-stats">
+                  <div>
+                    <dd>{unlocked.length}</dd>
+                    <dt className="eyebrow">{unlocked.length === 1 ? 'Country' : 'Countries'} visited</dt>
+                  </div>
+                  <div>
+                    <dd>{photoTotal}</dd>
+                    <dt className="eyebrow">{photoTotal === 1 ? 'Photo' : 'Photos'} uploaded</dt>
+                  </div>
+                </dl>
+                {unlocked.length > 0 ? (
+                  <ul className="front-flags">
+                    {unlocked.map((u) => {
+                      const country = getCountry(u.iso);
+                      return (
+                        country && (
+                          <li key={u.iso}>
+                            <Link to={`/country/${u.iso}`} state={{ from: 'front' }} title={country.name}>
+                              <Flag country={country} />
+                            </Link>
+                          </li>
+                        )
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <button className="btn btn-pink btn-big" onClick={onAdd}>
+                    Unlock your first country
+                  </button>
+                )}
+                {photoTotal > 0 && photos.length === 0 && (
+                  <p className="front-hint">Your favourite photos can go here. Open any photo and choose “Add to front page” in its menu.</p>
+                )}
+              </motion.div>
+            )}
+          </div>
         </div>
 
         {draft ? (
