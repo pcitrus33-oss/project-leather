@@ -1,14 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate, useNavigationType } from 'react-router';
 import { animate, useMotionValue, useReducedMotion, useSpring } from 'motion/react';
 import FrontPage from '../components/FrontPage';
-import UnlockModal from '../components/UnlockModal';
-import { api, type Photo, type UnlockedCountry, type UploadResult } from '../lib/api';
-import { celebrate } from '../lib/celebrate';
+import { loadSite, type GlobeView, type Photo, type UnlockedCountry } from '../lib/api';
 import GlobePage from './GlobePage';
-import type { GlobeTarget } from '../components/Globe';
-import { getCountry } from '../lib/countries';
-import { getProvince } from '../lib/provinces';
 import './HomePage.css';
 
 /** How far down the way to the globe (0 to 1) the globe has arrived and can be used. */
@@ -38,7 +33,7 @@ export default function HomePage() {
   const [gallery, setGallery] = useState<Photo[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [modal, setModal] = useState<{ open: boolean; iso?: string; province?: string }>({ open: false });
+  const [view, setView] = useState<GlobeView>('day');
 
   const [onGlobe, setOnGlobe] = useState(pathname === '/globe');
   const onGlobeRef = useRef(onGlobe);
@@ -50,21 +45,16 @@ export default function HomePage() {
   const progress = useMotionValue(onGlobe ? 1 : 0);
   const smooth = useSpring(progress, { stiffness: 220, damping: 40 });
 
-  const refresh = useCallback(
-    () =>
-      Promise.all([api.countries(), api.gallery()])
-        .then(([countries, { photos }]) => {
-          setUnlocked(countries);
-          setGallery(photos);
-          setLoadError(null);
-        })
-        .catch((e: Error) => setLoadError(e.message))
-        .finally(() => setLoaded(true)),
-    [],
-  );
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    loadSite()
+      .then((site) => {
+        setUnlocked(site.countries);
+        setGallery(site.gallery.flatMap((id) => site.photos.find((p) => p.id === id) ?? []));
+        setView(site.globeView);
+      })
+      .catch((e: Error) => setLoadError(e.message))
+      .finally(() => setLoaded(true));
+  }, []);
 
   useEffect(() => {
     if (!loaded || globeMounted) return;
@@ -152,8 +142,8 @@ export default function HomePage() {
     };
   }, []);
 
-  // No scrolling away behind the upload window or the countries list.
-  const locked = modal.open || (onGlobe && new URLSearchParams(search).has('countries'));
+  // No scrolling away behind the countries list.
+  const locked = onGlobe && new URLSearchParams(search).has('countries');
   useEffect(() => {
     if (!locked) return;
     const previous = document.body.style.overflow;
@@ -163,35 +153,15 @@ export default function HomePage() {
     };
   }, [locked]);
 
-  // ---------- Adding photos ----------
-
-  const unlockedIsos = useMemo(() => new Set(unlocked.map((u) => u.iso)), [unlocked]);
-  const unlockedProvinces = useMemo(() => new Set(unlocked.flatMap((u) => u.provinces.map((p) => p.id))), [unlocked]);
-  const add = useCallback((iso?: string, province?: string) => setModal({ open: true, iso, province }), []);
-
-  /** Just unlocked: the globe turns to it and zooms in, once it's on screen. */
-  const [show, setShow] = useState<GlobeTarget | null>(null);
-  const handleUploaded = async (iso: string, result: UploadResult, province: string | null) => {
-    setModal({ open: false });
-    if (result.newlyUnlocked) celebrate();
-    await refresh();
-    if (!result.newlyUnlocked) return;
-    setShow({ country: getCountry(iso)!, province: getProvince(province) ?? null });
-    if (!onGlobeRef.current) glideTo(globeTop);
-  };
-
   return (
     <div className="home">
       <GlobePage
         unlocked={unlocked}
-        loaded={loaded}
+        defaultView={view}
         loadError={loadError}
         progress={smooth}
         active={onGlobe}
         mounted={globeMounted}
-        show={show}
-        onShown={() => setShow(null)}
-        onAdd={add}
         onFront={() => glideTo(() => 0)}
       />
       <FrontPage
@@ -200,22 +170,9 @@ export default function HomePage() {
         photos={gallery}
         loaded={loaded}
         active={onFront}
-        onPhotos={setGallery}
-        onDeleted={refresh}
-        onAdd={() => add()}
         onGlobe={() => glideTo(globeTop)}
       />
       <div className="home-descent" />
-
-      <UnlockModal
-        open={modal.open}
-        iso={modal.iso}
-        province={modal.province}
-        unlockedIsos={unlockedIsos}
-        unlockedProvinces={unlockedProvinces}
-        onClose={() => setModal({ open: false })}
-        onUploaded={handleUploaded}
-      />
     </div>
   );
 }

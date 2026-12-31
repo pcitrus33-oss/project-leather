@@ -2,7 +2,6 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { MotionValue } from 'motion/react';
 import GlobeGL, { type GlobeMethods } from 'react-globe.gl';
 import * as THREE from 'three';
-import { geoArea } from 'd3-geo';
 import { COUNTRIES, flagHtml, getCountry, type Country } from '../lib/countries';
 import { PROVINCES, getProvince, hasProvinces, type Province } from '../lib/provinces';
 import cities from '../data/cities.json';
@@ -26,8 +25,6 @@ export interface GlobeTarget {
 
 interface Props {
   unlocked: UnlockedCountry[];
-  /** Developer "show everything": draw every country/province as unlocked, with all cities. */
-  revealAll?: boolean;
   /** "day" (always lit) or "daynight" (real-time night side, with glowing markers at night). */
   view?: GlobeView;
   /** What to show (the globe page's Filter switches). */
@@ -35,12 +32,7 @@ interface Props {
   /** How far the globe has risen into place: 0 = out of sight below the screen, 1 = there. */
   progress: MotionValue<number>;
   /** An unlocked country/province (or a photo bubble) was clicked; the camera has already flown there. */
-  /** A place to turn to and zoom in on (just unlocked); `onShown` is called as the flight starts. */
-  show?: GlobeTarget | null;
-  onShown?: () => void;
   onOpen: (iso: string, province: string | null) => void;
-  /** A locked country/province was clicked at screen position x/y. */
-  onLockedClick: (target: GlobeTarget, x: number, y: number) => void;
 }
 
 const COLORS = {
@@ -152,10 +144,6 @@ const WHEEL_PAUSE_MS = 180;
 const WHEEL_REACH = 1.12;
 
 const FLY_MS = 900;
-/** The slower flight to a newly unlocked place. */
-const SHOW_MS = 2000;
-/** How close to fly so a place fills about half the screen's height, whatever its size. */
-const altitudeFor = (place: Country | Province) => THREE.MathUtils.clamp(4.3 * Math.sqrt(geoArea(place.feature) / Math.PI), 0.4, 1.4);
 const AUTO_SPIN_RESUME_MS = 6000;
 
 // Remembered across page visits (and reloads) so "back to globe" returns to the same view.
@@ -221,7 +209,7 @@ const PROVINCE_BORDER = '#6b779c';
 /** How often the day/night line moves to the current time. */
 const SUN_UPDATE_MS = 60_000;
 
-export default function Globe({ unlocked, revealAll = false, view = 'day', filters = DEFAULT_FILTERS, progress, show = null, onShown, onOpen, onLockedClick }: Props) {
+export default function Globe({ unlocked, view = 'day', filters = DEFAULT_FILTERS, progress, onOpen }: Props) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [size, setSize] = useState({ w: window.innerWidth, h: window.innerHeight });
   /** "c:ISO" or "p:PROVINCE" under the pointer. */
@@ -246,11 +234,11 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
     el.classList.toggle('is-night', night);
   }, []);
 
-  // What's really unlocked (drives clicks) and what is drawn unlocked (developer reveal shows everything).
+  // The places visited.
   const unlockedCountries = useMemo(() => new Set(unlocked.map((u) => u.iso)), [unlocked]);
   const unlockedProvinces = useMemo(() => new Set(unlocked.flatMap((u) => u.provinces.map((p) => p.id))), [unlocked]);
-  const shownCountry = useCallback((iso: string) => revealAll || unlockedCountries.has(iso), [revealAll, unlockedCountries]);
-  const shownProvince = useCallback((id: string) => revealAll || unlockedProvinces.has(id), [revealAll, unlockedProvinces]);
+  const shownCountry = useCallback((iso: string) => unlockedCountries.has(iso), [unlockedCountries]);
+  const shownProvince = useCallback((id: string) => unlockedProvinces.has(id), [unlockedProvinces]);
 
   const tooltip = useCallback(
     ({ country, province }: GlobeTarget) => {
@@ -258,10 +246,10 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       const photos = (n: number) => `${n} photo${n === 1 ? '' : 's'}`;
       if (province) {
         const p = u?.provinces.find((x) => x.id === province.id);
-        const sub = p ? `${photos(p.count)} · click to open` : 'locked · click to unlock';
+        const sub = p ? `${photos(p.count)} · click to open` : 'not visited yet';
         return `<div class="globe-tip"><b>${flagHtml(country)} ${province.name}</b><span>${country.name} · ${sub}</span></div>`;
       }
-      let sub = u ? `${photos(u.count)} · click to open` : 'locked · click to unlock';
+      let sub = u ? `${photos(u.count)} · click to open` : 'not visited yet';
       if (u && hasProvinces(country.iso)) sub = `${photos(u.count)} in ${u.provinces.length} ${u.provinces.length === 1 ? 'place' : 'places'} · click to open`;
       // A territory names its country: "French Guiana · France".
       const parent = getCountry(country.parent)?.name;
@@ -451,24 +439,6 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
       if (!flyingRef.current) controls.autoRotate = true;
     }, AUTO_SPIN_RESUME_MS);
   }, []);
-
-  // A newly unlocked place: turn to it and zoom in, then stay there.
-  const onShownRef = useRef(onShown);
-  onShownRef.current = onShown;
-  useEffect(() => {
-    const globe = globeRef.current;
-    if (!show || !globe || !landReady || flyingRef.current) return;
-    const place = show.province ?? show.country;
-    const ms = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : SHOW_MS;
-    flyingRef.current = true;
-    globe.controls().autoRotate = false;
-    globe.pointOfView({ lat: place.lat, lng: place.lng, altitude: altitudeFor(place) }, ms);
-    window.setTimeout(() => {
-      flyingRef.current = false;
-      pauseSpin(); // the spin picks up again after a while, as after any touch
-    }, ms);
-    onShownRef.current?.();
-  }, [show, landReady, pauseSpin]);
 
   // Zoom-dependent display, toggled directly (no React re-render of the globe).
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -834,7 +804,6 @@ export default function Globe({ unlocked, revealAll = false, view = 'day', filte
             if (!t) return;
             const open = t.province ? unlockedProvinces.has(t.province.id) : unlockedCountries.has(t.country.iso);
             if (open) flyTo(t);
-            else onLockedClick(t, event.clientX, event.clientY);
           }}
           onZoom={handleZoom}
           htmlElementsData={markers}

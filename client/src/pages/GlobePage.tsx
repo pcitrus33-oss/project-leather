@@ -1,20 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
-import { AnimatePresence, motion, useTransform, type MotionValue } from 'motion/react';
-import Globe, { type GlobeTarget } from '../components/Globe';
-import { api, type GlobeView, type UnlockedCountry } from '../lib/api';
+import { useCallback, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router';
+import { motion, useTransform, type MotionValue } from 'motion/react';
+import Globe from '../components/Globe';
+import type { GlobeView, UnlockedCountry } from '../lib/api';
 import GlobeBoundary from '../components/GlobeBoundary';
-import Flag from '../components/Flag';
 import SideDock from '../components/SideDock';
 import CountriesSheet from '../components/CountriesSheet';
-import { DEV, useRevealAll } from '../lib/devMode';
 import { DEFAULT_FILTERS, setGlobeFilters, useGlobeFilters, type GlobeFilters } from '../lib/globeFilters';
-import { useSiteTitle } from '../lib/siteTitle';
+import { SITE_TITLE } from '../lib/siteTitle';
 import './GlobePage.css';
 
 interface Props {
   unlocked: UnlockedCountry[];
-  loaded: boolean;
+  /** How the globe is drawn until the visitor chooses. */
+  defaultView: GlobeView;
   loadError: string | null;
   /** 0 while on the front page, 1 once the globe has risen into place. */
   progress: MotionValue<number>;
@@ -22,20 +21,25 @@ interface Props {
   active: boolean;
   /** False at first, so building the globe doesn't hold up the front page. */
   mounted: boolean;
-  /** A newly unlocked place to fly to once the globe is on screen. */
-  show: GlobeTarget | null;
-  onShown: () => void;
-  onAdd: (iso?: string, province?: string) => void;
   onFront: () => void;
 }
 
+const VIEW_KEY = 'globe-view';
+/** The visitor's own day/night choice, remembered on their device. */
+function savedView(): GlobeView | null {
+  try {
+    const v = localStorage.getItem(VIEW_KEY);
+    return v === 'day' || v === 'daynight' ? v : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Space and the globe, on a fixed layer behind the front page (see HomePage). */
-export default function GlobePage({ unlocked, loaded, loadError, progress, active, mounted, show, onShown, onAdd, onFront }: Props) {
+export default function GlobePage({ unlocked, defaultView, loadError, progress, active, mounted, onFront }: Props) {
   const navigate = useNavigate();
-  const siteTitle = useSiteTitle();
-  const [lockedPopup, setLockedPopup] = useState<{ target: GlobeTarget; x: number; y: number } | null>(null);
-  const revealAll = useRevealAll();
-  const [view, setView] = useState<GlobeView>('day');
+  const [chosenView, setChosenView] = useState(savedView);
+  const view = chosenView ?? defaultView;
   const filters = useGlobeFilters();
   const [filterOpen, setFilterOpen] = useState(false);
   // Map Color and Topography are looks (like Night side), so switching them off doesn't count as hiding something.
@@ -46,42 +50,28 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
   const darkness = useTransform(progress, [0, 0.45], [0, 1]);
   const setListOpen = useCallback((open: boolean) => setParams(open ? { countries: '' } : {}, { replace: true }), [setParams]);
 
-  useEffect(() => {
-    api
-      .settings()
-      .then((s) => setView(s.globeView))
-      .catch(() => {}); // the globe still works in the default view
-  }, []);
-
-  useEffect(() => {
-    if (!active) setLockedPopup(null);
-  }, [active]);
-
   const photoTotal = unlocked.reduce((n, u) => n + u.count, 0);
 
-  // Saved to settings like the Settings page's globe view; put back if saving fails.
   const chooseView = (next: GlobeView) => {
-    const previous = view;
-    setView(next);
-    api.saveSettings({ globeView: next }).catch(() => setView(previous));
+    setChosenView(next);
+    try {
+      localStorage.setItem(VIEW_KEY, next);
+    } catch {
+      // storage unavailable: the choice just won't be remembered
+    }
   };
 
   return (
-    // Close on pointer-down: the globe reports clicks on pointer-up, so a new popup opens after this.
-    <div className={`globe-page ${active ? 'is-active' : ''}`} onPointerDown={() => setLockedPopup(null)}>
+    <div className={`globe-page ${active ? 'is-active' : ''}`}>
       <motion.div className="globe-space" style={{ opacity: darkness }} />
       {mounted && (
         <GlobeBoundary>
           <Globe
             unlocked={unlocked}
-            revealAll={revealAll}
             view={view}
             filters={filters}
             progress={progress}
-            show={active ? show : null}
-            onShown={onShown}
             onOpen={(iso, province) => navigate(province ? `/country/${iso}/${province}` : `/country/${iso}`)}
-            onLockedClick={(target, x, y) => setLockedPopup({ target, x, y })}
           />
         </GlobeBoundary>
       )}
@@ -93,23 +83,19 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
         transition={{ type: 'spring', stiffness: 300, damping: 26 }}
       >
         <button className="title globe-logo" onClick={onFront} title="Back up to the front page">
-          {siteTitle}
+          {SITE_TITLE}
         </button>
       </motion.header>
 
-      {/* Kept out while there's nothing on the globe yet, so "Unlock a country" is easy to find. */}
-      {active && <SideDock pinned={loaded && unlocked.length === 0} label="Globe menu" dot={somethingHidden}>
+      {active && <SideDock pinned={false} label="Globe menu" dot={somethingHidden}>
         <div className="globe-dock-stat">
           <b>{unlocked.length}</b>
           <span>{unlocked.length === 1 ? 'Country' : 'Countries'} visited</span>
         </div>
         <div className="globe-dock-stat">
           <b>{photoTotal}</b>
-          <span>{photoTotal === 1 ? 'Photo' : 'Photos'} uploaded</span>
+          <span>{photoTotal === 1 ? 'Photo' : 'Photos'}</span>
         </div>
-        <button className="btn btn-pink" onClick={() => onAdd()}>
-          Unlock a country
-        </button>
         <button className="btn" onClick={() => setFilterOpen((o) => !o)} aria-expanded={filterOpen}>
           Filter {filterOpen ? '▴' : '▾'}
         </button>
@@ -129,65 +115,11 @@ export default function GlobePage({ unlocked, loaded, loadError, progress, activ
         <button className="btn" onClick={onFront}>
           Front page
         </button>
-        <Link to="/settings" className="btn">
-          Settings
-        </Link>
-        {DEV && (
-          <Link to="/settings" className="chip dev-chip" title="Developer site: sandbox data, see Settings for tools">
-            Developer site{revealAll ? ' · all shown' : ''}
-          </Link>
-        )}
       </SideDock>}
 
       {active && <CountriesSheet unlocked={unlocked} open={listOpen} onOpenChange={setListOpen} />}
 
-      {loadError && <div className="globe-alert chip cartoon">😿 Can’t reach the photo server — is it running?</div>}
-
-      <AnimatePresence>
-        {active && loaded && !loadError && unlocked.length === 0 && (
-          <motion.div
-            className="globe-hint card cartoon"
-            initial={{ y: 20, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 20, opacity: 0 }}
-          >
-            Your globe is all gray! Unlock your first country from the menu 👉
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {lockedPopup && (
-          <motion.div
-            className="locked-popup card cartoon"
-            style={{
-              left: Math.min(lockedPopup.x, window.innerWidth - 240),
-              top: Math.min(lockedPopup.y + 12, window.innerHeight - 150),
-            }}
-            initial={{ scale: 0.5, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.5, opacity: 0 }}
-            transition={{ type: 'spring', stiffness: 500, damping: 25 }}
-            onPointerDown={(e) => e.stopPropagation()}
-          >
-            <b>
-              <Flag country={lockedPopup.target.country} /> {(lockedPopup.target.province ?? lockedPopup.target.country).name}
-            </b>
-            <span>
-              {lockedPopup.target.province ? `${lockedPopup.target.country.name} · ` : ''}Not unlocked yet!
-            </span>
-            <button
-              className="btn btn-yellow"
-              onClick={() => {
-                onAdd(lockedPopup.target.country.iso, lockedPopup.target.province?.id);
-                setLockedPopup(null);
-              }}
-            >
-              📸 Add photos
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {loadError && <div className="globe-alert chip cartoon">😿 The photos couldn’t be loaded. Try refreshing the page.</div>}
     </div>
   );
 }
@@ -196,7 +128,7 @@ const FILTER_SWITCHES: [keyof GlobeFilters, string][] = [
   ['bubbles', 'Photo bubbles'],
   ['cities', 'Cities & capitals'],
   ['places', 'Place symbols'],
-  ['lockedBorders', 'Locked borders'],
+  ['lockedBorders', 'Unvisited borders'],
   ['cityNames', 'City names'],
   ['clouds', 'Clouds'],
 ];

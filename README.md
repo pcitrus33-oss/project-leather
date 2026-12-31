@@ -1,88 +1,73 @@
-# ✈️ Project Leather
+# Photography by William
 
-*(Placeholder name until the real one is chosen.)*
+The public, **view-only** website: a front page, a globe, and a page of photos for every place visited.
+Nothing can be uploaded or changed on it. It lives only on the `gh-pages` branch, and GitHub Pages
+publishes this branch's `docs` folder.
 
-A personal photo portfolio organised by **place**, not time. Spin the cartoon globe, click a white (unlocked) country to see its photos, and use **🔓 Unlock a country** to add photos somewhere new.
+You add and edit photos in the main project (the `main` branch, on your computer), then publish them from here.
 
-## Run it
+## Updating the site
 
-```
-cd "D:\Project Leather"
-npm run dev
-```
+**1. Change your photos as usual** in the main project: `npm run dev`, then http://localhost:5173.
+That's also where you pick the front page's photos (open a photo → menu → **Add to front page**).
 
-Then open **http://localhost:5173**. Stop it with `Ctrl+C`.
-
-`npm run dev` starts two copies of the site from the same code:
-
-| Site | Address | Photos |
-|---|---|---|
-| **Your portfolio** | http://localhost:5173 | your real photos (`data/`) |
-| **🛠️ Developer site** | http://localhost:5174 | a separate sandbox (`data-dev/`) for testing |
-
-The Developer site has its own photos, so experimenting there never touches your real portfolio. Its **⚙️ Settings** page has developer tools:
-- **Show everything:** see the whole globe as if every country, province and city were unlocked (display only).
-- **Add sample photos** and **Clear sandbox**.
-
-Both sites only listen on this computer (`localhost`), so no one else can reach them.
-
-## Where your photos live
-
-Everything is in the `data/` folder:
-
-- `data/app.db` — which countries are unlocked, photo order, titles, stories, places, covers, themes and settings (SQLite)
-- `data/uploads/original/` — your untouched original files
-- `data/uploads/web/` — resized copies for the full-screen viewer
-- `data/uploads/thumb/` — small copies for the grid and globe bubbles
-
-**Back up the whole `data/` folder** to keep your portfolio safe.
-
-## Using it
-
-- **Globe:** drag to spin, scroll or pinch to zoom, and hover a country to see its name. It spins slowly on its own until you touch it. Zoomed out you look straight down; as you zoom in, the view tilts (down to 55° from the surface) so you look across the land.
-- **Menu:** the tab on the right edge slides out the menu: Countries visited, Photos uploaded, 🔓 Unlock a country and ⚙️ Settings. It tucks itself away again when you move off it.
-- **🗺️ My countries:** the tab at the bottom of the globe pulls up a list of every country you've visited, with a cover photo, photo count and a search box. Click one to open it; pull the list down (or click its handle) to get back to the globe.
-- **Globe view** (in Settings):
-  - **Day:** the whole globe lit.
-  - **Day/Night cycle:** real-time day and night for right now. The night side is shaded gray (lighter as you zoom in), and places there glow.
-- **Unlocked countries** turn white; locked countries stay gray. Large lakes (3,000 km² and up) are cut out of the land, so they show the ocean.
-- **Cities** (unlocked countries only): little cartoon skyscrapers on the big cities, and a taller tower with the country's flag on a pole for the capital. Capital names appear as you zoom in; other city names appear when you zoom closer.
-- **Provinces (USA, Canada, China):** zoom in and these countries split into states/provinces. Each one is unlocked on its own (white when it has photos, gray when not) and has its own photo page. Each province's capital gets a medium tower with a gold dome.
-- **Places on the globe:** when you tag a photo with a place the globe doesn't show yet, it gets a symbol: a skyscraper for cities, a tree for parks, a mountain, a beach umbrella, waves for water, an island, a museum, a castle for landmarks, a plane for airports, or a pin for anything else.
-- **Photo bubbles:** sit on a little stem rising out of each place you've tagged, plus one in the middle of the country (or province) for photos without a place. Clicking any of them opens its page. To keep the globe tidy there are never more than 20: with more places, the 10 most recent plus 10 others picked at random each time.
-- **Gray country:** click it, then **Add photos** to unlock it.
-- **White country or photo bubble:** click it to fly in and open that country's page.
-- **USA / Canada / China page:** a list of the states/provinces you've unlocked, each with a thumbnail. Click one to open its photo page, which has buttons back to the globe or to the country. Add photos asks which state/province the photos belong to.
-- **Country page:**
-  - A clean, minimal page: the name in the middle, the way back to the globe on the left (and to the country on the right, on a state/province page), and your photos at their own shape in even rows, never cropped.
-  - The page's buttons (Theme, Edit layout, Add photos, Settings) sit in the tab on the right edge, like the globe's menu. While editing it stays open with Save and Cancel.
-  - **Click a photo** for a closer look: it grows to the left, with its title and story beside it. Arrow keys move between photos and Esc closes. The tab on the right lets you write or edit the title and story, add a place, use it as the globe cover, or delete it. Titles and stories only appear here, never on the main page.
-  - **Edit layout** lets you drag to rearrange, ★ choose the photo shown on the globe, tag where each photo was taken, give it a title, and delete. Then press **Save**.
-  - **Places:** search any city, landmark or address within the country. You can also set one place for a whole batch in the upload window. Place search uses OpenStreetMap, so it needs internet, and the search text is sent to OpenStreetMap. Your photos never leave your computer.
-  - **Theme** switches how this country's photos are shown. For now there is one, **Classic** (the minimal rows above); more are planned.
-  - Deleting a country's last photo locks it again.
-- **Settings** (in the menu): choose the globe view, and the default theme that newly unlocked countries start with. Countries you've already unlocked keep their own theme.
-
-## Project layout
+**2. Open a terminal in this folder** (the `cd` line matters: the main project is a different folder):
 
 ```
-client/   React + Vite website (globe: react-globe.gl / three.js)
-  src/pages/        GlobePage, CountryPage, SettingsPage
-  src/components/   Globe, UnlockModal, PhotoGrid, PhotoDetail, ThemePicker, SideDock, CountriesSheet, …
-  src/lib/          api.ts (server calls), countries.ts (map data), themes.ts (theme list)
-  src/data/         countries.json, cities.json, provinces.json (generated by scripts/)
-server/   Express API + SQLite + sharp (image resizing)
-  src/routes.ts     all /api endpoints
-scripts/  build-borders / build-cities / build-lakes / build-provinces .mjs: regenerate the map data (lakes.json + cut-lakes.mjs cut lakes out of the land)
-data/     your photos + database (not code; back this up)
-data-dev/ the Developer site's sandbox photos + database (safe to delete)
+cd "D:\Photography by William"
+npm run update
 ```
 
-## Production-style run (optional)
+This copies your latest photos and details, and rebuilds the site. It only reads your photo library.
+
+**3. Look it over** before anyone else can:
 
 ```
-npm run build
-npm start
+npm run preview
 ```
 
-This serves the finished site and API together at http://localhost:3001.
+Open the address it prints. Stop it with `Ctrl+C`.
+
+**4. Publish:**
+
+```
+npm run go-live
+```
+
+The site updates a minute or two later. If it says "nothing to commit", there was nothing new to publish.
+
+Deleting a photo in the main project removes it from the site at the next update, but copies stay in the
+branch's history on GitHub. Think before publishing anything you may want to take back.
+
+## What gets published
+
+| Published | Never published |
+|---|---|
+| Resized photos (up to 2048 px) | Original files |
+| Titles, stories and place names | Hidden camera details (EXIF, including GPS) |
+| The spot of each place you tagged | The photo database itself |
+
+## Other changes
+
+- **The name:** `client/src/lib/siteTitle.ts` and `client/index.html`. Renaming it in the main project doesn't change it here.
+- **Design or code changes:** edit the files in `client/src` on this branch, then do steps 2 to 4. Also commit the
+  code itself: `git add -A`, then `git commit -m "What changed"`, before `npm run go-live`.
+- **A new feature from `main`** doesn't arrive by itself, because the editing code was removed here. It has to be
+  brought over by hand; don't merge the branches without checking the result.
+- **The web address** contains the GitHub repository's name. If you rename the repository, run
+  `git remote set-url origin <new address>`, then steps 2 to 4.
+- **A web address of your own:** set it under Settings → Pages on GitHub, put a file named `CNAME` containing the address in
+  `client/public`, and build with `SITE_BASE` set to `/`.
+
+## Setting it up again
+
+On a new computer you need [Node.js](https://nodejs.org) 24 or newer, the main project with its `data` folder, and then:
+
+```
+cd "D:\<main project folder>"
+git worktree add "D:\Photography by William" gh-pages
+cd "D:\Photography by William"
+npm install
+```
+
+GitHub Pages settings (repository → Settings → Pages): **Deploy from a branch**, branch **gh-pages**, folder **/docs**.

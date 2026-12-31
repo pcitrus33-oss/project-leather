@@ -1,5 +1,8 @@
 node_modules/
-/data/
-client/dist/
 *.log
+# Made by `npm run update`; the finished site is in docs/
+/client/public/photos/
+/client/public/site.json
+# Never publish the photo library itself
+/data/
 /data-dev/

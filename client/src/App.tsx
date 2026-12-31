@@ -1,7 +1,6 @@
 import { Route, Routes } from 'react-router';
 import HomePage from './pages/HomePage';
 import CountryPage from './pages/CountryPage';
-import SettingsPage from './pages/SettingsPage';
 
 export default function App() {
   return (
@@ -14,7 +13,6 @@ export default function App() {
       </Route>
       <Route path="/country/:iso" element={<CountryPage />} />
       <Route path="/country/:iso/:province" element={<CountryPage />} />
-      <Route path="/settings" element={<SettingsPage />} />
     </Routes>
   );
 }

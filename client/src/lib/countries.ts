@@ -24,8 +24,8 @@ const SPECIAL: Record<string, { iso: string; alpha2?: string }> = {
   'Ashmore and Cartier Is.': { iso: 'X-ASHMORE-AND-CARTIER', alpha2: 'AU' },
 };
 
-/** A flag's picture (from scripts/build-flags.mjs). */
-export const flagUrl = (alpha2: string) => `/flags/${alpha2.toLowerCase()}.webp`;
+/** A flag's picture. */
+export const flagUrl = (alpha2: string) => `${import.meta.env.BASE_URL}flags/${alpha2.toLowerCase()}.webp`;
 
 /** Flag as an HTML string, for places that need raw HTML (the globe tooltip). Windows can't draw flag emoji, so these are pictures. */
 export function flagHtml(c: Country) {

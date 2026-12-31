@@ -1,21 +1,15 @@
 {
-  "name": "project-leather",
-  "version": "2.4.0",
+  "name": "photography-by-william",
+  "version": "1.0.0",
   "private": true,
   "workspaces": [
-    "client",
-    "server"
+    "client"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,site,dev-api,dev-site -c magenta,cyan,yellow,green \"npm run dev -w server\" \"npm run dev -w client\" \"npm run dev:sandbox -w server\" \"npm run dev:sandbox -w client\"",
-    "build": "npm run build -w client",
-    "start": "npm run start -w server"
-  },
-  "devDependencies": {
-    "concurrently": "^10.0.5",
-    "polygon-clipping": "^0.15.7",
-    "topojson-client": "^3.1.0",
-    "topojson-simplify": "^3.0.3",
-    "world-atlas": "^2.0.2"
+    "export": "node scripts/export.mjs",
+    "build": "npm run build -w client && node scripts/finish.mjs",
+    "update": "npm run export && npm run build",
+    "preview": "npm run preview -w client",
+    "go-live": "git add docs && git commit -m \"Update the site\" && git push origin gh-pages"
   }
 }

@@ -27,32 +27,6 @@
   overflow-wrap: anywhere;
   text-wrap: balance;
 }
-/* Click the title to rename the site */
-.front-title button {
-  padding: 0;
-  border: none;
-  background: none;
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  text-wrap: inherit;
-  cursor: text;
-}
-.front-title button:hover {
-  text-decoration: underline 1px var(--line);
-  text-underline-offset: 0.18em;
-}
-.front-title-input {
-  width: 100%;
-  max-width: 1200px;
-  padding: 0;
-  border: none;
-  border-bottom: 1px solid var(--ink);
-  margin-bottom: -1px; /* the line doesn't push the page down */
-  background: none;
-  text-align: center;
-  outline: none;
-}
 .front-dashboard {
   display: flex;
   flex-direction: column;
@@ -97,17 +71,6 @@
 }
 .front-flags a:hover {
   translate: 0 -3px;
-}
-.front-hint,
-.front-edit-hint {
-  max-width: 420px;
-  margin: 0 auto;
-  color: var(--ink-soft);
-  text-align: center;
-}
-.front-edit-hint {
-  max-width: none;
-  margin-bottom: 24px;
 }
 .front-gallery {
   max-width: 1440px;

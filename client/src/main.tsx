@@ -5,13 +5,10 @@ import '@fontsource-variable/josefin-sans';
 import '@fontsource-variable/mulish';
 import './styles/theme.css';
 import App from './App';
-import { loadSiteTitle } from './lib/siteTitle';
-
-loadSiteTitle();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
       <App />
     </BrowserRouter>
   </StrictMode>,

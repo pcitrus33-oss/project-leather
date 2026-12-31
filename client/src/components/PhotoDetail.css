@@ -80,20 +80,10 @@
   color: #3a3a3a;
   white-space: pre-wrap;
 }
-.photo-detail-empty {
-  margin: 0;
-  color: var(--ink-soft);
-  font-style: italic;
-}
-.photo-detail-title-input {
-  font-family: var(--font-display);
-  font-size: 1.2rem;
-  letter-spacing: 0.06em;
-}
-.photo-detail-story-input {
-  min-height: 300px;
-  resize: vertical;
-  line-height: 1.7;
+/* Nothing to say about it: the photo gets the whole width */
+.photo-detail.is-bare {
+  grid-template-columns: minmax(0, 1fr);
+  padding-right: 32px;
 }
 
 @media (max-width: 860px) {
